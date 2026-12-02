@@ -227,6 +227,8 @@
       text = r.revived ? (r.revCorrect > r.revived ? `🎉 정답 ${r.revCorrect}명 중 빨리 낸 ${r.revived}명 부활!` : `🎉 ${r.revived}명 부활!`) : '아쉽게도 부활자가 없어요';
       cls = r.revived ? 'good' : '';
       if (r.revived) GB.sound('revive');
+    } else if (!r.eligible) {
+      text = '참가자가 없어요 · 폰으로 입장해 주세요'; cls = '';
     } else if (r.allWrong) {
       text = r.eligible === 1 ? '🔔 마지막 생존자 · 골든벨!' : '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive');
     } else if (r.eliminated) {
@@ -493,6 +495,12 @@
     const chip = document.createElement('div'); chip.id = 'auto-chip'; chip.hidden = true; document.body.appendChild(chip);
     const wchip = document.createElement('button'); wchip.type = 'button'; wchip.id = 'winner-chip'; wchip.dataset.tv = 'settings'; wchip.innerHTML = '⚙️ 다시 하기·설정 <small>S</small>'; wchip.hidden = true; document.body.appendChild(wchip);
     const tchip = document.createElement('div'); tchip.id = 'test-chip'; tchip.textContent = '🧪 테스트 모드라서 끝까지 진행합니다'; tchip.hidden = true; document.body.appendChild(tchip);
+    const tvNotice = (t) => {
+      let n = document.getElementById('tv-notice');
+      if (!n) { n = document.createElement('div'); n.id = 'tv-notice'; document.body.appendChild(n); }
+      n.textContent = t; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
+      clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove('show'), 3500);
+    };
     const cmd = (c) => GB.ref('autoCmd').set({ c, at: GB.now() }).catch(() => {});
     const act = (k) => {
       const ph = game.phase || 'lobby';
@@ -500,7 +508,7 @@
       if (k === 'rules' && ph === 'lobby') { GB.ref('game/showRules').set(game.showRules ? null : true); return; }
       if (k === 'test') { if (ph === 'lobby') GB.ref('game/testMode').set(game.testMode ? null : true); return; }
       if (!GB.isAuto(game)) return;
-      if (k === 'start' && ph === 'lobby') cmd('start');
+      if (k === 'start' && ph === 'lobby') { if (!Object.keys(players).length) { tvNotice('아직 입장한 참가자가 없어요 · 폰으로 QR을 찍어 입장해 주세요'); return; } cmd('start'); }
       else if (k === 'start' && ph === 'reveal') cmd('skip');
       else if (k === 'rules' && ph === 'lobby') GB.ref('game/showRules').set(game.showRules ? null : true);
       else if (k === 'pause' && (ph === 'reveal' || ph === 'locked')) GB.ref('game/autoPause').set(game.autoPause ? null : true);

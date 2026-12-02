@@ -342,6 +342,10 @@
   /* ---------- 동작 ---------- */
   async function openQ(id) {
     const q = GB.qById(id); if (!q) return;
+    const joined = Object.values(players).filter((p) => !p.late || p.alive).length;
+    if ((game.phase || 'lobby') === 'lobby' && !joined) { // 참가자 없이 시작하면 아무도 못 푸는 게임이 됨
+      if (AUTO || !confirm('아직 입장한 참가자가 없어요. 그래도 시작할까요?')) return;
+    }
     if ((game.phase === 'question' || game.phase === 'locked') && game.qid !== id) {
       const cq = GB.qById(game.qid);
       if (!confirm(`지금 진행 중인 문제가 판정 없이 넘어가요.\n(${cq ? cq.q.slice(0, 30) : ''}…)\n계속할까요?`)) return;
@@ -641,6 +645,7 @@
       const r = game.reveal || {}, alive = aliveKeys(), dead = deadKeys().length, n = nextMain();
       if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid);
       if (alive.length === 1 && !game.testMode) return ringBell(alive[0]);
+      if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤
       if (!alive.length && !game.testMode) return;
       if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
       if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
