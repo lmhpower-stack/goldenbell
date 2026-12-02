@@ -172,7 +172,7 @@ window.QUIZ = {
       note: '2개월~1년은 레포사도, 3년 이상은 엑스트라 아녜호예요.' },
     { id: 't23', round: 'text', type: 'text', level: 1, q: '소주와 맥주를 섞어 만드는 술을 줄여서 부르는 말은?',
       answer: '소맥', accept: ['소맥', '쏘맥', '소맥주', '소주맥주'], contains: ['소맥', '쏘맥'] },
-    { id: 't24', round: 'text', type: 'text', level: 1, q: '거품이 나는 와인을 통틀어 부르는 말은? (○○○ 와인)',
+    { id: 't24', round: 'text', type: 'text', level: 1, q: '거품이 나는 와인을 통틀어 부르는 말은? (○○○○ 와인)',
       answer: '스파클링', accept: ['스파클링', '스파클링와인', '스파클링 와인', '발포성', '발포성와인', 'sparkling', 'sparklingwine'], contains: ['스파클링', '스파크링', '발포', 'sparkling'],
       note: '샴페인은 특정 지역에서 만든 스파클링 와인에만 쓰는 이름이에요.' },
     { id: 't31', round: 'text', type: 'text', level: 1, q: '레스토랑에서 와인을 골라 주고 서빙하는 와인 전문가를 부르는 말은?',

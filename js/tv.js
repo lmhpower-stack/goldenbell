@@ -228,14 +228,16 @@
       cls = r.revived ? 'good' : '';
       if (r.revived) GB.sound('revive');
     } else if (r.allWrong) {
-      text = '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive');
+      text = r.eligible === 1 ? '🔔 마지막 생존자 · 골든벨!' : '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive');
     } else if (r.eliminated) {
-      text = `${r.eliminated}명 탈락`; cls = 'bad'; GB.sound('wrong');
+      text = r.eligible === 1 ? '💧 오답 · 탈락' : `${r.eliminated}명 탈락`; cls = 'bad'; GB.sound('wrong');
+      if (r.test) text += ' · 🧪 다음 문제에 다시 참여';
       GB.restartAnim($('.tv-stage', app), 'shake');
     } else {
-      text = '🎉 전원 정답!'; cls = 'good'; GB.sound('revive');
+      text = r.eligible === 1 ? '🎉 정답!' : '🎉 전원 정답!'; cls = 'good'; GB.sound('revive');
     }
-    if (r.after === 1) text += ' · 최후의 1인!';
+    if (r.after === 1 && r.eligible > 1 && !r.test) text += ' · 최후의 1인!';
+    if (r.test && r.after <= 1 && q.round !== 'sudden' && q.round !== 'revival' && !r.eliminated) text += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     msg.textContent = text; msg.className = 'result-msg show ' + cls;
     if (r.names && r.names.length) {
       later(1500, () => {
@@ -424,7 +426,7 @@
   }
   function renderSettings() {
     if (!setEl || setEl.hidden) return;
-    if ((game.phase || 'lobby') !== 'lobby') { setEl.hidden = true; return; }
+    if (!['lobby', 'winner'].includes(game.phase || 'lobby')) { setEl.hidden = true; return; }
     const st = Object.assign(GB.defaultSetup(), game.setup || {});
     const auto = GB.isAuto(game), ids = GB.playlistIds(game);
     const seg = (key, opts, cur) => `<div class="st-seg">${opts.map(([v, l]) => `<button type="button" data-st="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -436,29 +438,32 @@
           <p class="st-help">${auto ? 'TV가 알아서 공개하고 다음 문제로 넘겨요. 이의신청은 받지 않아요.' : '진행폰(host.html)으로 시작·공개·다음 문제를 직접 눌러요. 이의신청을 받을 수 있어요.'}</p></section>
         <section><h3>테스트 모드</h3>${seg('test', [['1', '🧪 켜기'], ['0', '끄기']], game.testMode ? 1 : 0)}
           <p class="st-help">혼자서도 끝까지 진행돼요. 생존자가 1명이어도 우승으로 끝내지 않고, 탈락자는 다음 문제에 다시 참여해요.</p></section>
+        <section><h3>주관식 채점</h3>${seg('strict', [['0', '너그럽게'], ['1', '🎯 엄격 모드']], game.strict ? 1 : 0)}
+          <p class="st-help">${game.strict ? '정답 목록에 있는 표기만 정답 (띄어쓰기·대소문자만 무시). 예: ‘돈 페리뇽’ ✗' : '정답 목록 + 핵심 단어가 들어간 답도 정답. 예: ‘돈 페리뇽’ ✓ (페리뇽 포함)'} 수동 진행이면 진행폰 체크로 최종 판정해요.</p></section>
+        <section><h3>응원</h3>${(S.cheers || []).length ? `<p class="st-label">이모티콘</p>${seg('cheers', [['1', '🎉 켜기'], ['0', '끄기']], game.cheersOff ? 0 : 1)}` : ''}
+          ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}` : ''}</section>
         <section class="wide"><h3>문제 구성</h3>
           <div class="st-steps">${step('OX', 'ox', GB.bankOX.length)}${step('주관식', 'text', GB.bankText.length)}</div>
           ${seg('difficulty', Object.entries(GB.DIFF), st.difficulty)}
           ${GB.finalQ ? seg('final', [['1', '마지막 문제 넣기'], ['0', '마지막 문제 빼기']], st.includeFinal ? 1 : 0) : ''}
           <p class="st-sum">총 <b>${ids.length}</b>문제 · 예상 약 ${GB.estimateMinutes(ids)}분 <button type="button" data-st="reroll">🔀 다시 뽑기</button></p></section>
-        <section><h3>응원</h3>${(S.cheers || []).length ? `<p class="st-label">이모티콘</p>${seg('cheers', [['1', '🎉 켜기'], ['0', '끄기']], game.cheersOff ? 0 : 1)}` : ''}
-          ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}` : ''}</section>
         <section><h3>초기화</h3><div class="st-row"><button type="button" data-st="resetKeep">↺ 처음부터 (참가자 유지)</button><button type="button" class="danger" data-st="resetAll">🧹 모두 지우기</button></div>
           <p class="st-help">리허설이 끝나면 🧹로 참가자까지 지우세요.</p></section>
       </div></div>`;
   }
   const keepSetupTV = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
   };
   async function settingAct(k, v) {
-    if ((game.phase || 'lobby') !== 'lobby') return;
+    if (!['lobby', 'winner'].includes(game.phase || 'lobby')) return;
     const st = Object.assign(GB.defaultSetup(), game.setup || {});
     const saveSetup = () => GB.ref('game').update({ setup: st, playlist: GB.buildPlaylist(st), extras: game.extras || GB.pickExtras() });
     try {
       if (k === 'close') return toggleSettings(false);
       if (k === 'auto') return GB.ref('game').update({ auto: v === '1', autoNextAt: null, autoPause: null });
       if (k === 'test') return GB.ref('game/testMode').set(v === '1' ? true : null);
+      if (k === 'strict') return GB.ref('game/strict').set(v === '1' ? true : null);
       if (k === 'cheers') return GB.ref().update({ 'game/cheersOff': v === '1' ? null : true, cheers: null });
       if (k === 'msg') return GB.ref().update({ 'game/msgOff': v === '1' ? null : true, cheerMsgs: null });
       if (k === 'ox' || k === 'text') { const max = (k === 'ox' ? GB.bankOX : GB.bankText).length; st[k] = Math.max(0, Math.min(max, (Number(st[k]) || 0) + Number(v))); return saveSetup(); }
@@ -486,11 +491,12 @@
     f.style.cssText = 'position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none';
     document.body.appendChild(f);
     const chip = document.createElement('div'); chip.id = 'auto-chip'; chip.hidden = true; document.body.appendChild(chip);
-    const tchip = document.createElement('div'); tchip.id = 'test-chip'; tchip.textContent = '🧪 테스트 모드 · 혼자서도 끝까지'; tchip.hidden = true; document.body.appendChild(tchip);
+    const wchip = document.createElement('button'); wchip.type = 'button'; wchip.id = 'winner-chip'; wchip.dataset.tv = 'settings'; wchip.innerHTML = '⚙️ 다시 하기·설정 <small>S</small>'; wchip.hidden = true; document.body.appendChild(wchip);
+    const tchip = document.createElement('div'); tchip.id = 'test-chip'; tchip.textContent = '🧪 테스트 모드라서 끝까지 진행합니다'; tchip.hidden = true; document.body.appendChild(tchip);
     const cmd = (c) => GB.ref('autoCmd').set({ c, at: GB.now() }).catch(() => {});
     const act = (k) => {
       const ph = game.phase || 'lobby';
-      if (k === 'settings') { if (ph === 'lobby') toggleSettings(); return; }
+      if (k === 'settings') { if (ph === 'lobby' || ph === 'winner') toggleSettings(); return; }
       if (k === 'rules' && ph === 'lobby') { GB.ref('game/showRules').set(game.showRules ? null : true); return; }
       if (k === 'test') { if (ph === 'lobby') GB.ref('game/testMode').set(game.testMode ? null : true); return; }
       if (!GB.isAuto(game)) return;
@@ -514,6 +520,7 @@
     // 공개 화면: 다음까지 남은 시간 / 일시정지 표시
     setInterval(() => {
       tchip.hidden = !game.testMode || game.phase === 'winner';
+      wchip.hidden = game.phase !== 'winner' || !!(setEl && !setEl.hidden);
       const on = GB.isAuto(game) && (game.phase === 'reveal' || game.phase === 'locked');
       if (!on) { chip.hidden = true; return; }
       chip.hidden = false;

@@ -210,9 +210,11 @@
     });
     return clusters.sort((x, y) => y.count - x.count);
   };
-  GB.matchesAccept = (q, key) => {
+  // strict(엄격 모드) = 정답 목록(accept)에 있는 표기만 인정, 핵심 단어(contains) 규칙은 끔
+  GB.matchesAccept = (q, key, strict) => {
     const acc = (q.accept || [q.answer]).map(GB.normalize);
     if (acc.includes(key)) return true;
+    if (strict) return false;
     return (q.contains || []).some((c) => { const n = GB.normalize(c); return n && key.includes(n); });
   };
 

@@ -258,3 +258,21 @@ body[data-rules="1"] #qr-overlay .qo-txt { font-size: 1.8vh; }
 .tv-msg.out { opacity: 0; transform: translateX(3vw); transition: opacity .5s, transform .5s; }
 @keyframes msgIn { from { opacity: 0; transform: translateY(2vh) scale(.9); } to { opacity: 1; transform: none; } }
 .st-label { font-size: 1.9vh; color: var(--muted); margin: .4vh 0 .6vh; }
+#winner-chip { position: fixed; right: 1.6vw; bottom: 1.6vh; z-index: 78; font-size: 2vh; color: var(--gold2); background: rgba(12, 9, 6, .8); border: 1px solid rgba(216, 169, 79, .35); border-radius: 999px; padding: .7vh 1.3vw; opacity: .75; }
+#winner-chip:hover { opacity: 1; }
+#winner-chip small { opacity: .6; margin-left: .4vw; }
+#winner-chip[hidden] { display: none; }
+/* 설정 창: 3열로 촘촘하게 (한 화면에 다 보이게) */
+.st-box { padding: 2.4vh 2vw; }
+.st-head { margin-bottom: 1.4vh; }
+.st-grid { grid-template-columns: repeat(3, 1fr); gap: 1.4vh 1.2vw; }
+.st-grid section { padding: 1.4vh 1.1vw; }
+.st-grid section.wide { grid-column: span 2; }
+.st-grid h3 { font-size: 2.1vh; margin-bottom: .9vh; }
+.st-seg { gap: .5vw; margin-bottom: .8vh; }
+.st-seg button, .st-row button, .st-sum button { font-size: 1.9vh; padding: .8vh 1vw; }
+.st-help { font-size: 1.65vh; }
+.st-step { font-size: 2.1vh; }
+.st-step b { font-size: 3vh; }
+.st-step button { width: 4.4vh; height: 4.4vh; font-size: 2.6vh; }
+.st-steps { margin-bottom: 1vh; gap: 2vw; }

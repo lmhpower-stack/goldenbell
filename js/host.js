@@ -203,7 +203,7 @@
       it.count++; it.raws[v] = (it.raws[v] || 0) + 1; it.pids.push(k);
     });
     const ck = loadChecks(q);
-    Object.keys(map).forEach((key) => { if (ck[key] === undefined) ck[key] = GB.matchesAccept(q, key); });
+    Object.keys(map).forEach((key) => { if (ck[key] === undefined) ck[key] = GB.matchesAccept(q, key, !!game.strict); });
     return { elig, answered, clusters: GB.cluster(Object.values(map)), ck, map };
   }
   function viewText(q) {
@@ -259,14 +259,16 @@
       const k = aliveKeys()[0];
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(k)}">🔔 골든벨 울리기 — ${esc(nameOf(k))}</button>`);
     }
-    const canRev = GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && q.round !== 'sudden';
+    const ended = after === 1 && !game.testMode && q.round !== 'sudden'; // 생존자 1명 = 게임 끝 (골든벨만)
+    const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && q.round !== 'sudden';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
-    if (n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ 다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
-    if (!n && (after > 1 || (game.testMode && after >= 1)) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
+    if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ 다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
+    if (!n && (after > 1 || game.testMode) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
     let sum = '';
     if (q.round === 'revival') sum = `부활 ${r.revived || 0}명` + (r.revCorrect > (r.revived || 0) ? ` (정답 ${r.revCorrect}명 중 빠른 순)` : '');
     else if (q.type === 'number') sum = r.winnerName ? `가장 가까운 사람: ${esc(r.winnerName)} (${esc(r.winnerAnswer)})` : '';
     else sum = r.allWrong ? '전원 오답 → 모두 생존' : `탈락 ${r.eliminated || 0}명`;
+    if (game.testMode) sum += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     return `<div class="card">${qHead(q, '공개됨')}
       <p class="sumline">${sum} · 지금 생존 <b>${after}</b>명</p>
       ${!GB.revivalQ || game.revivalUsed ? '' : `<p class="muted">패자부활: 생존 ${S.revivalMaxAlive}명 이하 + 탈락자가 있을 때 버튼이 나와요 ${canRev ? '✅' : `(지금 생존 ${after}명 · 탈락자 ${dead}명)`}</p>`}
@@ -362,7 +364,7 @@
       if (p.rev === q.id) clr[`players/${k}/rev`] = q.id + '@prev';
     });
     // 테스트 모드: 일반 문제를 열 때 탈락자를 모두 되살려 혼자서도 끝까지 (패자부활·서든데스는 그대로)
-    if (game.testMode && q.round !== 'revival' && q.round !== 'sudden') {
+    if (game.testMode && q.round !== 'revival') {
       Object.entries(players).forEach(([k, p]) => { if (!p.alive && !p.late && clr[`players/${k}/alive`] !== true) { clr[`players/${k}/alive`] = true; clr[`players/${k}/out`] = null; } });
     }
     await GB.ref().update(clr);
@@ -397,7 +399,7 @@
     const ok = new Set(correctKeys);
     if (q.round === 'revival') {
       ok.forEach((k) => { upd[`players/${k}/alive`] = true; upd[`players/${k}/rev`] = q.id; revived++; });
-    } else if (ok.size === 0 && elig.length > 0) {
+    } else if (ok.size === 0 && elig.length > 0 && !game.testMode) { // 테스트 모드는 틀리면 그대로 탈락 (다음 문제에서 되살아남)
       allWrong = true;
     } else {
       elig.filter((k) => !ok.has(k)).forEach((k) => { upd[`players/${k}/alive`] = false; upd[`players/${k}/out`] = q.id; eliminated++; });
@@ -415,7 +417,7 @@
     upd['game/reveal'] = Object.assign({
       qid: q.id, round: q.round, correct: GB.answerText(q), note: q.note || '',
       eligible: elig.length, before, after, eliminated, revived, allWrong,
-      names: after <= S.showNamesAtOrBelow ? aliveAfter.map((k) => ps[k].name) : null
+      names: after <= S.showNamesAtOrBelow ? aliveAfter.map((k) => ps[k].name) : null, test: game.testMode || null
     }, extra || {});
     await GB.ref().update(upd);
   }
@@ -437,7 +439,7 @@
       const v = GB.validAnswer(game, as[k]);
       if (v == null || String(v).trim() === '') return false;
       const key = GB.normalize(v) || String(v);
-      return ck[key] !== undefined ? ck[key] : GB.matchesAccept(q, key);
+      return ck[key] !== undefined ? ck[key] : GB.matchesAccept(q, key, !!game.strict);
     });
     await commit(q, ps, elig, capRevive(q, correct, as), { revCorrect: correct.length });
   }
@@ -519,7 +521,7 @@
   // 초기화할 때 같은 조건으로 문제를 새로 뽑음 (리허설에서 본 문제가 본게임에 그대로 나오지 않게)
   const keepSetup = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
   };
 
   async function resetKeep() {
@@ -639,7 +641,7 @@
       const r = game.reveal || {}, alive = aliveKeys(), dead = deadKeys().length, n = nextMain();
       if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid);
       if (alive.length === 1 && !game.testMode) return ringBell(alive[0]);
-      if (!alive.length) return;
+      if (!alive.length && !game.testMode) return;
       if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
       if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
       if (GB.suddenQ) return openQ(GB.suddenQ.id);
