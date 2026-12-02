@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "goldenbell": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>골든벨 효과음 미리듣기</title>
+<style>body{font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;background:#120c07;color:#f7ecdc;max-width:520px;margin:0 auto;padding:16px}
+h1{color:#f2b544;font-size:22px}li{list-style:none;background:#2a1c0f;border-radius:12px;padding:10px 12px;margin:8px 0}
+b{display:block;margin-bottom:4px}small{color:#b9a58c}audio{width:100%;margin-top:6px}</style></head>
+<body><h1>🔔 골든벨 효과음 미리듣기</h1><p><small>리허설 때 TV 스피커로 크기를 확인하세요. 바꾸고 싶은 소리는 같은 파일 이름의 mp3로 덮어쓰면 돼요.</small></p>
+<ul id="l"></ul>
+<script>
+[['ready','3-2-1 준비 카운트'],['start','문제 시작 “땡!”'],['beat','문제 푸는 동안 심장 박동'],['tick','마지막 5초 똑딱'],['lock','마감 징'],
+ ['correct','정답 공개 “딩동댕”'],['wrong','탈락 부저'],['revive','부활·전원 생존'],['finals','결승(3명 이하) 진입'],['bell','골든벨'],
+ ['fanfare','우승 팡파르'],['join','입장'],['appeal','이의신청 도착 (진행폰)'],['undo','판정 되돌리기']]
+.forEach(([f,d])=>{document.getElementById('l').insertAdjacentHTML('beforeend',`<li><b>${d}</b><small>${f}.mp3</small><audio controls preload="none" src="${f}.mp3"></audio></li>`)});
+</script></body></html>

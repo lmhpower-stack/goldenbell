@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120c07">
+  <meta name="robots" content="noindex">
+  <title>위스키 골든벨 · 진행</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;800&display=swap">
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/host.css">
+  <link rel="stylesheet" href="css/theme.css">
+</head>
+<body class="page-host">
+  <div id="status" class="status"></div>
+  <main class="host-wrap">
+    <section id="main"></section>
+
+    <section class="card">
+      <h3>참가자 <small id="plist-count"></small></h3>
+      <p class="muted small">이름을 누르면 생존/탈락을 직접 바꿀 수 있어요 (실수 정정용) · 초록 점 = 접속 중</p>
+      <ul id="plist" class="plist"></ul>
+    </section>
+
+    <section class="card tools">
+      <h3>도구</h3>
+      <label class="row">다음 문제 제한시간(초)
+        <input id="time-override" type="number" inputmode="numeric" min="3" max="180" placeholder="기본값"></label>
+      <p class="muted small" id="time-hint"></p>
+      <label class="row col">문제 직접 고르기 (순서 건너뛰기·다시 내기)
+        <select id="q-pick"></select></label>
+      <button class="btn btn-ghost" data-act="openPicked">이 문제 열기</button>
+      <hr>
+      <button class="btn btn-ghost" data-act="toLobby">📱 TV에 QR 띄우기/끄기 (늦게 온 사람용 · 게임은 그대로)</button>
+      <button class="btn btn-ghost" data-act="cheers">🎉 응원 이모티콘 끄기/켜기</button>
+      <button class="btn btn-ghost" data-act="resetKeep">참가자 유지 · 처음부터 다시</button>
+      <button class="btn btn-danger" data-act="resetAll">🧹 게임 초기화 (리허설용 · 전부 삭제)</button>
+    </section>
+  </main>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="data/questions.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/host.js"></script>
+</body>
+</html>

@@ -1,0 +1,451 @@
+/* =========================================================
+   TV 화면(게임판) — 문제 · 카운트다운 · 생존자 수 · 정답 공개 연출
+   ※ 틀린 사람 이름은 띄우지 않음. 생존자가 settings.showNamesAtOrBelow 이하일 때만 생존자 이름 표시
+   ========================================================= */
+(function () {
+  'use strict';
+  const { $, $$, esc } = GB;
+  const S = GB.S;
+  const app = $('#app');
+  const RING = 2 * Math.PI * 52;
+
+  let game = { phase: 'lobby' }, players = {}, answers = {};
+  let frozenAlive = null, lastNote = null, ansQ = null, ansRef = null, renderedKey = '', lastSec = null, timers = [], barsReady = false, lastBeat = 0, finalsPlayed = false, aliveHold = null;
+
+  /* 첫 터치: 소리 켜기 + 전체화면 + 화면 꺼짐 방지 */
+  const ov = $('#start-overlay');
+  ov.addEventListener('click', () => {
+    GB.unlockAudio(); GB.keepAwake();
+    const el = document.documentElement;
+    if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    ov.remove();
+  });
+
+  // DB 구독은 파일 맨 끝(startSync)에서 시작: 모든 함수가 준비된 뒤에 콜백이 오도록
+
+  function watchAnswers() {
+    const qid = (game.phase === 'question' || game.phase === 'locked') ? game.qid : null;
+    if (qid === ansQ) return;
+    if (ansRef) ansRef.off();
+    ansQ = qid; answers = {}; ansRef = null;
+    if (qid) {
+      ansRef = GB.ref('answers/' + qid);
+      ansRef.on('value', (s) => { answers = s.val() || {}; live(); });
+    }
+  }
+
+  const alive = () => Object.values(players).filter((p) => p.alive);
+  function stats(q) {
+    const elig = Object.entries(players).filter(([, p]) => GB.eligible(q, p));
+    let answered = 0; const counts = {};
+    elig.forEach(([k]) => {
+      const v = GB.validAnswer(game, answers[k]);
+      if (v == null || v === '') return;
+      answered++; counts[v] = (counts[v] || 0) + 1;
+    });
+    return { elig: elig.length, answered, counts };
+  }
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+
+  /* ---------- 화면 그리기 ---------- */
+  function render() {
+    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '');
+    if (key === renderedKey) { live(); return; }
+    renderedKey = key; lastSec = null; barsReady = false; aliveHold = null; clearTimers();
+    // 마감 화면에서는 생존자 목록을 마감 순간 값으로 고정 (공개 전에 결과가 먼저 비치지 않게)
+    frozenAlive = null;
+    const q = GB.qById(game.qid);
+    document.body.dataset.phase = game.phase;
+    document.body.dataset.rules = (game.phase === 'lobby' && game.showRules) ? '1' : '';
+    if (game.phase === 'winner') renderWinner();
+    else if (game.phase === 'lobby' && game.showRules) renderRules();
+    else if (!q || game.phase === 'lobby') renderLobby();
+    else if (game.phase === 'question') renderQuestion(q);
+    else if (game.phase === 'locked') renderLocked(q);
+    else if (game.phase === 'reveal') renderReveal(q, game.reveal || {});
+    live();
+  }
+
+  function header(q) {
+    return `<header class="tv-head">
+      <span class="round r-${q.round}">${esc(GB.roundLabel(q))}</span>
+      <span class="qnum">${esc(GB.qNumber(q))}</span>
+      <span class="alive-pill">생존 <b class="v-alive">0</b>명</span>
+    </header>`;
+  }
+  function optsHtml(q) {
+    if (!GB.isChoice(q)) return '';
+    return `<div class="opts t-${q.type}">${GB.options(q).map((o) => `
+      <div class="opt" data-v="${esc(o)}">
+        <span class="mark m-${esc(o)}">${esc(o)}</span>
+        <div class="bar"><i></i></div><span class="pct"></span>
+      </div>`).join('')}</div>`;
+  }
+
+  function renderLobby() {
+    const url = new URL('./', location.href).href;
+    app.innerHTML = `
+    <div class="tv-lobby">
+      <div class="lobby-left">
+        <div class="bell-big">🔔</div>
+        <h1 class="title">${esc(GB.QUIZ.title)}</h1>
+        <p class="subtitle">${esc(GB.QUIZ.subtitle || '')}</p>
+        <div class="lobby-count"><b id="joined">0</b><span>명 입장</span></div>
+        <p class="setup-info" id="setup-info"></p>
+        <p class="hint">진행자가 시작하면 문제가 나와요</p>
+        <div id="lobby-names" class="chips"></div>
+      </div>
+      <div class="lobby-right">
+        <div class="qr-card"><div id="qr"></div></div>
+        <div class="join-url">${esc(url.replace(/^https?:\/\//, ''))}</div>
+        <p class="hint">폰 카메라로 QR을 찍어 입장하세요</p>
+      </div>
+    </div>`;
+    try {
+      const qr = window.qrcode(0, 'M');
+      qr.addData(url); qr.make();
+      $('#qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    } catch (e) {
+      $('#qr').innerHTML = '<p class="qr-fallback">QR을 만들지 못했어요<br>아래 주소로 접속하세요</p>';
+    }
+  }
+
+  function renderRules() {
+    const total = GB.mainList.length;
+    app.innerHTML = `
+    <div class="tv-rules">
+      <h1 class="rules-title">🔔 게임 규칙</h1>
+      <ol class="rules">${GB.rulesList().map((r, i) => `<li style="animation-delay:${0.3 + i * 0.35}s"><span>${i + 1}</span>${esc(r)}</li>`).join('')}</ol>
+      <p class="rules-foot">${total ? `오늘은 총 <b>${total}</b>문제 · ` : ''}마지막 1명에게 골든벨이 울립니다!</p>
+    </div>`;
+    GB.sound('ready');
+  }
+
+  function renderQuestion(q) {
+
+    const hint = q.type === 'text' ? '✍️ 폰에 답을 입력하세요'
+      : q.type === 'number' ? '🔢 숫자로 답하세요 · 정답에 가장 가까운 사람이 우승!'
+      : q.round === 'revival' ? (Number(S.revivalMaxRevive) > 0 ? `♻️ 탈락자만 도전! 빨리 맞힌 ${S.revivalMaxRevive}명 부활` : '♻️ 탈락자만 도전! 맞히면 부활') : '';
+    app.innerHTML = `
+    <div class="tv-stage phase-question r-${q.round}">
+      ${header(q)}
+      <div class="finals-banner"></div>
+      <div class="qtext anim-in ${GB.lenClass(q.q)}">${esc(q.q)}</div>
+      ${optsHtml(q)}
+      ${hint ? `<div class="input-hint">${hint}</div>` : ''}
+      <div class="tv-foot">
+        <div class="timer"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="52"/>
+          <circle class="prog" cx="60" cy="60" r="52" style="stroke-dasharray:${RING};stroke-dashoffset:0"/></svg>
+          <span class="sec">-</span></div>
+        <div class="foot-stats">
+          <div class="answered">응답 <b class="v-answered">0</b> / <b class="v-elig">0</b></div>
+          ${q.round === 'revival' ? '<div class="who">탈락자 도전 중!</div>' : ''}
+        </div>
+      </div>
+      <div class="survivor-names chips"></div>
+      <div class="ready"><span></span><small>준비</small></div>
+    </div>`;
+  }
+
+  function renderLocked(q) {
+    app.innerHTML = `
+    <div class="tv-stage phase-locked r-${q.round}">
+      ${header(q)}
+      <div class="qtext small ${GB.lenClass(q.q)}">${esc(q.q)}</div>
+      ${GB.isChoice(q) ? optsHtml(q) : `<div class="judging"><div class="dots3"><i></i><i></i><i></i></div>
+        <p>${q.type === 'number' ? '정답에 가장 가까운 사람은…' : '채점 중'}</p></div>`}
+      <div class="tv-foot"><div class="foot-stats">
+        <div class="answered">응답 <b class="v-answered">0</b> / <b class="v-elig">0</b></div></div></div>
+      <div class="survivor-names chips"></div>
+      <div class="stamp">마감!</div>
+    </div>`;
+    GB.sound('lock');
+    if (GB.isChoice(q)) later(700, () => { barsReady = true; const st = stats(q); fillBars(q, st.counts, st.answered, null); });
+  }
+
+  function fillBars(q, counts, total, correct) {
+    GB.options(q).forEach((o) => {
+      const el = $$('.opt', app).find((e) => e.dataset.v === o);
+      if (!el) return;
+      const n = counts[o] || 0, p = total ? Math.round(n * 100 / total) : 0;
+      el.querySelector('.bar i').style.width = p + '%';
+      el.querySelector('.pct').textContent = p + '%';
+      if (correct != null) el.classList.add(o === correct ? 'correct' : 'wrong');
+    });
+  }
+
+  function renderReveal(q, r) {
+    const isNum = q.type === 'number';
+    aliveHold = r.before != null ? r.before : null; // 연출 전까지 상단 생존 수를 이전 값으로
+    const cnt = {}; Object.entries(r.counts || {}).forEach(([k, v]) => { cnt[GB.unkey(k)] = v; });
+    r = Object.assign({}, r, { counts: cnt });
+    app.innerHTML = `
+    <div class="tv-stage phase-reveal r-${q.round}">
+      ${header(q)}
+      <div class="qtext small ${GB.lenClass(q.q)}">${esc(q.q)}</div>
+      ${GB.isChoice(q) ? optsHtml(q) : ''}
+      <div class="answer-card"><span class="lbl">정답</span><span class="ans">${esc(r.correct || GB.answerText(q))}</span></div>
+      ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
+      <div class="result-panel">
+        ${isNum ? '<div class="sd-result"></div>' : `
+        <div class="dots"></div>
+        <div class="result-line"><span class="big-num">${r.before || 0}</span><span class="unit">명 생존</span></div>`}
+        <div class="result-msg"></div>
+        <div class="chips names"></div>
+      </div>
+    </div>`;
+    if (GB.isChoice(q)) fillBars(q, r.counts || {}, r.answered || 0, null);
+    later(200, () => { GB.sound('correct'); $('.answer-card', app).classList.add('show');
+      if (GB.isChoice(q)) fillBars(q, r.counts || {}, r.answered || 0, q.answer); });
+    const latest = () => (game.reveal && game.reveal.qid === r.qid) ? Object.assign({}, r, { after: game.reveal.after, eliminated: game.reveal.eliminated }) : r;
+    if (isNum) later(1600, () => showSudden(latest()));
+    else later(1600, () => showSurvivors(q, latest()));
+  }
+
+  function makeDots(q, r) {
+    const el = $('.dots', app); if (!el) return;
+    const isRev = q.round === 'revival';
+    const total = isRev ? (r.before || 0) + (r.eligible || 0) : (r.before || 0);
+    const cap = Math.min(total, 60), scale = total ? cap / total : 1;
+    const nAlive = Math.round((r.before || 0) * scale);
+    const nChange = Math.round((isRev ? r.revived : (r.allWrong ? 0 : r.eliminated)) * scale || 0);
+    el.innerHTML = Array.from({ length: cap }, (_, i) => `<i class="${i < nAlive ? 'alive' : 'dead'}"></i>`).join('');
+    const pool = $$(isRev ? 'i.dead' : 'i.alive', el).sort(() => Math.random() - 0.5).slice(0, nChange);
+    pool.forEach((d, i) => setTimeout(() => d.classList.add(isRev ? 'revive' : 'out'), 80 + i * 60));
+    if (!isRev) setTimeout(() => $$('i.alive:not(.out)', el).forEach((d) => d.classList.add('safe')), 300 + nChange * 60);
+  }
+
+  function showSurvivors(q, r) {
+    aliveHold = null; live();
+    makeDots(q, r);
+    const num = $('.big-num', app), msg = $('.result-msg', app);
+    GB.rollNumber(num, r.before || 0, r.after || 0, 1400);
+    let text = '', cls = '';
+    if (q.round === 'revival') {
+      text = r.revived ? (r.revCorrect > r.revived ? `🎉 정답 ${r.revCorrect}명 중 빨리 낸 ${r.revived}명 부활!` : `🎉 ${r.revived}명 부활!`) : '아쉽게도 부활자가 없어요';
+      cls = r.revived ? 'good' : '';
+      if (r.revived) GB.sound('revive');
+    } else if (r.allWrong) {
+      text = '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive');
+    } else if (r.eliminated) {
+      text = `${r.eliminated}명 탈락`; cls = 'bad'; GB.sound('wrong');
+      GB.restartAnim($('.tv-stage', app), 'shake');
+    } else {
+      text = '🎉 전원 정답!'; cls = 'good'; GB.sound('revive');
+    }
+    if (r.after === 1) text += ' · 최후의 1인!';
+    msg.textContent = text; msg.className = 'result-msg show ' + cls;
+    if (r.names && r.names.length) {
+      later(1500, () => {
+        const box = $('.names', app);
+        box.innerHTML = r.names.map((n, i) => `<span class="chip gold" style="animation-delay:${i * 0.25}s">${esc(n)}</span>`).join('');
+        if (r.after === 1) GB.confetti(60);
+      });
+    }
+  }
+
+  function showSudden(r) {
+    aliveHold = null; live();
+    const box = $('.sd-result', app), msg = $('.result-msg', app);
+    if (r.list && r.list.length) {
+      box.innerHTML = r.list.map((x, i) => `
+        <div class="sd-row ${i === 0 ? 'win' : ''}" style="animation-delay:${(r.list.length - 1 - i) * 0.6}s">
+          <span class="rank">${i + 1}</span><span class="nm">${x.name ? esc(x.name) : '<span class="anon">결승 진출자</span>'}</span>
+          <span class="val">${esc(x.v)}</span><span class="diff">차이 ${esc(x.diff)}</span></div>`).join('');
+    } else if (r.winnerName) {
+      box.innerHTML = `<div class="sd-row win"><span class="rank">1</span><span class="nm">${esc(r.winnerName)}</span>
+        <span class="val">${esc(r.winnerAnswer)}</span></div>`;
+    }
+    later(r.list ? r.list.length * 600 + 300 : 600, () => {
+      msg.textContent = !r.winnerName ? '응답이 없어요' : r.tie > 1 ? `가장 가까운 답 ${r.tie}명 중 가장 먼저 낸 ${r.winnerName}!` : `가장 가까운 답! ${r.winnerName}`;
+      msg.className = 'result-msg show good'; GB.sound('correct');
+    });
+  }
+
+  function renderWinner() {
+    const w = game.winner || {};
+    app.innerHTML = `
+    <div class="tv-stage phase-winner">
+      <div class="rays"></div>
+      <div class="bell-swing">🔔</div>
+      <div class="gb-title">골 든 벨 !</div>
+      <div class="winner-name ${Array.from(w.name || '').length > 8 ? 'long' : ''}">${esc(w.name || '')}</div>
+      <div class="winner-sub">${esc(S.prizeText || '축하합니다! 오늘의 골든벨 주인공 🥃')}</div>
+    </div>`;
+    GB.sound('bell');
+    later(2800, () => GB.sound('fanfare'));
+    later(400, () => GB.confetti(160));
+    later(3200, () => GB.confetti(100));
+  }
+
+  /* ---------- 실시간 숫자 갱신 ---------- */
+  // 게임 도중 QR 겹쳐 띄우기 (늦게 온 사람용)
+  function qrOverlay() {
+    let ov2 = document.getElementById('qr-overlay');
+    // 결승(2~3명) 화면에서는 이름 칩을 가리지 않게 QR을 숨김
+    const finalsNow = game.phase !== 'lobby' && GB.isFinals(alive().length);
+    if ((game.showQR && game.phase !== 'lobby' && !finalsNow) || (game.phase === 'lobby' && game.showRules)) {
+      if (!ov2) {
+        const url = new URL('./', location.href).href;
+        ov2 = document.createElement('div'); ov2.id = 'qr-overlay';
+        let svg = '';
+        try { const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch (e) { /* 주소만 */ }
+        ov2.innerHTML = `<div class="qo-card">${svg}</div><div class="qo-txt">${game.phase === 'lobby' ? '아직 안 들어오셨다면<br>QR로 입장' : '늦게 오신 분은 QR로 입장<br><small>관전으로 함께해요</small>'}</div>`;
+        document.body.appendChild(ov2);
+      }
+    } else if (ov2) ov2.remove();
+  }
+
+  function live() {
+    qrOverlay();
+    // 마감~공개 사이: 이번 문제 판정으로 바뀐 사람은 공개 전 상태로 계산 (스포일러 방지), 진행자가 손으로 바꾼 건 바로 반영
+    const al = game.phase === 'locked'
+      ? Object.values(players).filter((p) => (p.alive && p.rev !== game.qid) || (!p.alive && p.out === game.qid))
+      : alive();
+    $$('.v-alive', app).forEach((e) => { e.textContent = aliveHold != null ? aliveHold : al.length; });
+    const joined = $('#joined');
+    const si = $('#setup-info');
+    if (si) {
+      const st = game.setup || {};
+      si.textContent = GB.mainList.length ? `총 ${GB.mainList.length}문제 · ${GB.DIFF[st.difficulty] || ''}` : '';
+    }
+    if (joined) {
+      joined.textContent = Object.keys(players).length;
+      const names = $('#lobby-names');
+      if (names) names.innerHTML = S.lobbyShowNames
+        ? Object.values(players).map((p) => `<span class="chip">${esc(p.name)}</span>`).join('') : '';
+    }
+    const q = GB.qById(game.qid);
+    if (q && (game.phase === 'question' || game.phase === 'locked')) {
+      const st = stats(q);
+      $$('.v-answered', app).forEach((e) => { e.textContent = st.answered; });
+      $$('.v-elig', app).forEach((e) => { e.textContent = st.elig; });
+      // 결승 연출 (생존자 수가 들어오는 대로 갱신)
+      const stage = $('.phase-question', app);
+      if (stage) {
+        const fin = GB.isFinals(al.length) && q.round !== 'revival';
+        stage.classList.toggle('finals', fin);
+        const fb = $('.finals-banner', stage);
+        if (fb) fb.textContent = fin ? `🔥 결승전 · ${al.length}명 생존` : '';
+        const rs = $('.ready small', stage); if (rs) rs.textContent = fin ? '결승 문제' : '준비';
+        if (fin && finalsPlayed !== game.seq) { finalsPlayed = game.seq; GB.sound('finals'); }
+      }
+      const box = $('.survivor-names', app);
+      if (box) box.innerHTML = (al.length && al.length <= S.showNamesAtOrBelow && q.round !== 'revival')
+        ? al.map((p) => `<span class="chip gold">${esc(p.name)}</span>`).join('') : '';
+      if (game.phase === 'locked' && GB.isChoice(q) && barsReady) fillBars(q, st.counts, st.answered, null);
+    }
+  }
+
+  /* ---------- 카운트다운 ---------- */
+  function loop() {
+    requestAnimationFrame(loop);
+    if (game.phase !== 'question') return;
+    const now = GB.now();
+    const ready = $('.ready', app);
+    const pre = game.startAt - now;
+    if (ready) {
+      if (pre > 0) {
+        const n = Math.ceil(pre / 1000);
+        ready.classList.add('on');
+        if (ready.dataset.n !== String(n)) {
+          ready.dataset.n = n; ready.firstElementChild.textContent = n;
+          GB.restartAnim(ready.firstElementChild, 'zoom'); GB.sound('ready');
+        }
+      } else if (ready.classList.contains('on') || ready.dataset.started !== String(game.seq)) {
+        ready.classList.remove('on'); ready.dataset.started = String(game.seq);
+        if (pre > -1500) GB.sound('start'); // 새로고침해서 들어온 경우엔 '땡' 생략
+      }
+    }
+    const durMs = (game.duration || 10) * 1000;
+    const remain = Math.max(0, Math.min(durMs, game.deadline - now));
+    const sec = Math.ceil(remain / 1000);
+    const secEl = $('.sec', app), prog = $('.prog', app), timer = $('.timer', app);
+    if (secEl && String(sec) !== secEl.textContent) {
+      secEl.textContent = sec;
+      if (pre <= 0 && sec <= 5 && sec > 0 && lastSec !== sec) { GB.sound('tick'); GB.restartAnim(timer, 'beat'); }
+      GB.restartAnim($('.tv-stage', app), pre <= 0 && sec <= 5 && sec > 0 ? 'urgent-flash' : 'noop');
+      lastSec = sec;
+    }
+    if (prog) prog.style.strokeDashoffset = RING * (1 - remain / durMs);
+    if (timer) timer.classList.toggle('urgent', pre <= 0 && sec <= 5);
+    // 심장 박동 긴장음: 평소 1초, 마지막 5초는 0.5초 간격
+    if (S.tension !== false && pre <= 0 && remain > 0) {
+      const gap = sec <= 5 ? 500 : 1000;
+      if (now - lastBeat >= gap) { lastBeat = now; GB.sound('beat'); }
+    }
+  }
+  requestAnimationFrame(loop);
+  setInterval(() => GB.lockIfDue(game), 400);
+  /* ---------- 응원 이모티콘 (익명, 화면 양옆에서 떠오름) ---------- */
+  let cheerLayer = null;
+  function spawnCheer(emo) {
+    if (game.cheersOff) return;
+    if (!cheerLayer) { cheerLayer = document.createElement('div'); cheerLayer.id = 'cheer-layer'; document.body.appendChild(cheerLayer); }
+    if (cheerLayer.childElementCount > 40) return; // 너무 많으면 건너뜀
+    const el = document.createElement('span');
+    el.className = 'cheer'; el.textContent = emo;
+    const left = Math.random() < 0.5 ? 1 + Math.random() * 8 : 91 + Math.random() * 7; // 양옆 띠에서만 (문제 글자 안 가리게)
+    el.style.left = left + 'vw';
+    el.style.setProperty('--dx', (Math.random() * 6 - 3).toFixed(1) + 'vw');
+    el.style.setProperty('--s', (0.8 + Math.random() * 0.6).toFixed(2));
+    el.style.animationDuration = (2.8 + Math.random() * 1.4).toFixed(2) + 's';
+    cheerLayer.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+    setTimeout(() => el.remove(), 5000);
+  }
+  function watchCheers() {
+    const list = S.cheers || [];
+    if (!list.length) return;
+    try {
+      const r = GB.ref('cheers');
+      if (typeof r.limitToLast !== 'function') return;
+      r.limitToLast(30).on('child_added', (s) => {
+        const v = s.val();
+        if (!v || typeof v.e !== 'number' || !list[v.e]) return;
+        if (Math.abs(GB.now() - (Number(v.t) || 0)) > 6000) return; // 새로 들어온 것만
+        spawnCheer(list[v.e]);
+      });
+    } catch (e) { /* 응원은 없어도 게임 진행엔 지장 없음 */ }
+  }
+  function startSync() {
+  watchCheers();
+  GB.ref('game').on('value', (s) => {
+    game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render();
+    // 이의신청 인정 알림 (이름 없이)
+    const note = game.appealNote;
+    if (lastNote === null) lastNote = note ? note.id : 0;
+    else if (note && note.id !== lastNote) {
+      lastNote = note.id;
+      if (game.phase === 'reveal' && note.qid === game.qid) {
+        aliveHold = null; live();
+        // 결과판 숫자·문구도 새 생존 수로
+        const setBig = () => { const bn = $('.big-num', app); if (bn && note.after != null) bn.textContent = note.after; };
+        setBig(); later(1700, setBig); // 숫자 굴리기 연출이 끝난 뒤에도 새 값 유지
+        const rm = $('.result-msg', app), r2 = game.reveal || {};
+        if (rm && r2.eliminated != null && !r2.allWrong && r2.round !== 'revival') { rm.textContent = r2.eliminated ? `${r2.eliminated}명 탈락` : '🎉 전원 정답!'; rm.className = 'result-msg show ' + (r2.eliminated ? 'bad' : 'good'); }
+        else if (rm) rm.textContent = rm.textContent.replace(' · 최후의 1인!', '');
+        const nb = $('.names', app); if (nb) nb.innerHTML = ''; // 이름 칩은 지움 (누가 살아났는지 안 보이게)
+        if (r2.round !== 'revival' && r2.eliminated != null) { // 탈락 점도 줄이기
+          const outs = $$('.dots i.out', app), dotsN = $$('.dots i', app).length;
+          const want = r2.eliminated ? Math.max(1, Math.round(r2.eliminated * dotsN / Math.max(r2.before || 1, 1))) : 0;
+          outs.slice(0, Math.max(0, outs.length - want)).forEach((d) => { d.classList.remove('out'); d.classList.add('safe'); });
+        }
+        $$('.tv-toast', app).forEach((e) => e.remove());
+        const t = document.createElement('div');
+        t.className = 'tv-toast'; t.textContent = '🙋 이의신청 인정 · 1명 다시 생존';
+        app.appendChild(t); setTimeout(() => t.remove(), 4200);
+        GB.sound('revive');
+      }
+    }
+  });
+  GB.ref('players').on('value', (s) => {
+    const before = Object.keys(players).length;
+    players = s.val() || {};
+    if (game.phase === 'lobby' && Object.keys(players).length > before && before > 0) GB.sound('join');
+    live();
+  });
+  }
+  startSync();
+})();
