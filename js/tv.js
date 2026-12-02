@@ -50,7 +50,7 @@
 
   /* ---------- 화면 그리기 ---------- */
   function render() {
-    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '');
+    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '') + (game.phase === 'lobby' && GB.isAuto(game) ? ':auto' : '');
     if (key === renderedKey) { live(); return; }
     renderedKey = key; lastSec = null; barsReady = false; aliveHold = null; clearTimers();
     // 마감 화면에서는 생존자 목록을 마감 순간 값으로 고정 (공개 전에 결과가 먼저 비치지 않게)
@@ -93,7 +93,8 @@
         <p class="subtitle">${esc(GB.QUIZ.subtitle || '')}</p>
         <div class="lobby-count"><b id="joined">0</b><span>명 입장</span></div>
         <p class="setup-info" id="setup-info"></p>
-        <p class="hint">진행자가 시작하면 문제가 나와요</p>
+        <p class="hint" id="lobby-hint">${GB.isAuto(game) ? '' : '진행자가 시작하면 문제가 나와요'}</p>
+        <div class="auto-ctl">${GB.isAuto(game) ? '<button type="button" class="btn btn-gold" data-tv="start">▶ 게임 시작 <small>Enter</small></button>' : ''}<button type="button" class="btn btn-ghost" data-tv="rules">📋 규칙 <small>R</small></button><button type="button" class="btn btn-ghost" data-tv="settings">⚙️ 설정 <small>S</small></button></div>
         <div id="lobby-names" class="chips"></div>
       </div>
       <div class="lobby-right">
@@ -409,10 +410,150 @@
       });
     } catch (e) { /* 응원은 없어도 게임 진행엔 지장 없음 */ }
   }
+  /* ---------- 설정 창 (대기 화면에서 S 또는 ⚙️) : 시작 전에 정하는 것 모음 ---------- */
+  let setEl = null;
+  function toggleSettings(force) {
+    if (!setEl) {
+      setEl = document.createElement('div'); setEl.id = 'tv-settings'; setEl.hidden = true;
+      document.body.appendChild(setEl);
+      setEl.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) settingAct(b.dataset.st, b.dataset.v); else if (e.target === setEl) toggleSettings(false); });
+    }
+    const open = force != null ? force : setEl.hidden;
+    setEl.hidden = !open;
+    if (open) renderSettings();
+  }
+  function renderSettings() {
+    if (!setEl || setEl.hidden) return;
+    if ((game.phase || 'lobby') !== 'lobby') { setEl.hidden = true; return; }
+    const st = Object.assign(GB.defaultSetup(), game.setup || {});
+    const auto = GB.isAuto(game), ids = GB.playlistIds(game);
+    const seg = (key, opts, cur) => `<div class="st-seg">${opts.map(([v, l]) => `<button type="button" data-st="${key}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const step = (label, key, max) => `<div class="st-step"><span>${label}</span><button type="button" data-st="${key}" data-v="-1" ${st[key] <= 0 ? 'disabled' : ''}>−</button><b>${st[key]}</b><button type="button" data-st="${key}" data-v="1" ${st[key] >= max ? 'disabled' : ''}>＋</button><small>/ ${max}</small></div>`;
+    setEl.innerHTML = `<div class="st-box" role="dialog" aria-label="설정">
+      <div class="st-head"><h2>⚙️ 설정</h2><button type="button" class="st-close" data-st="close">닫기 <small>Esc</small></button></div>
+      <div class="st-grid">
+        <section><h3>진행 방식</h3>${seg('auto', [['1', '🤖 자동 (진행폰 없이)'], ['0', '📱 수동 (진행폰이 진행)']], auto ? 1 : 0)}
+          <p class="st-help">${auto ? 'TV가 알아서 공개하고 다음 문제로 넘겨요. 이의신청은 받지 않아요.' : '진행폰(host.html)으로 시작·공개·다음 문제를 직접 눌러요. 이의신청을 받을 수 있어요.'}</p></section>
+        <section><h3>테스트 모드</h3>${seg('test', [['1', '🧪 켜기'], ['0', '끄기']], game.testMode ? 1 : 0)}
+          <p class="st-help">혼자서도 끝까지 진행돼요. 생존자가 1명이어도 우승으로 끝내지 않고, 탈락자는 다음 문제에 다시 참여해요.</p></section>
+        <section class="wide"><h3>문제 구성</h3>
+          <div class="st-steps">${step('OX', 'ox', GB.bankOX.length)}${step('주관식', 'text', GB.bankText.length)}</div>
+          ${seg('difficulty', Object.entries(GB.DIFF), st.difficulty)}
+          ${GB.finalQ ? seg('final', [['1', '마지막 문제 넣기'], ['0', '마지막 문제 빼기']], st.includeFinal ? 1 : 0) : ''}
+          <p class="st-sum">총 <b>${ids.length}</b>문제 · 예상 약 ${GB.estimateMinutes(ids)}분 <button type="button" data-st="reroll">🔀 다시 뽑기</button></p></section>
+        <section><h3>응원</h3>${(S.cheers || []).length ? `<p class="st-label">이모티콘</p>${seg('cheers', [['1', '🎉 켜기'], ['0', '끄기']], game.cheersOff ? 0 : 1)}` : ''}
+          ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}` : ''}</section>
+        <section><h3>초기화</h3><div class="st-row"><button type="button" data-st="resetKeep">↺ 처음부터 (참가자 유지)</button><button type="button" class="danger" data-st="resetAll">🧹 모두 지우기</button></div>
+          <p class="st-help">리허설이 끝나면 🧹로 참가자까지 지우세요.</p></section>
+      </div></div>`;
+  }
+  const keepSetupTV = () => {
+    const setup = Object.assign(GB.defaultSetup(), game.setup || {});
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null };
+  };
+  async function settingAct(k, v) {
+    if ((game.phase || 'lobby') !== 'lobby') return;
+    const st = Object.assign(GB.defaultSetup(), game.setup || {});
+    const saveSetup = () => GB.ref('game').update({ setup: st, playlist: GB.buildPlaylist(st), extras: game.extras || GB.pickExtras() });
+    try {
+      if (k === 'close') return toggleSettings(false);
+      if (k === 'auto') return GB.ref('game').update({ auto: v === '1', autoNextAt: null, autoPause: null });
+      if (k === 'test') return GB.ref('game/testMode').set(v === '1' ? true : null);
+      if (k === 'cheers') return GB.ref().update({ 'game/cheersOff': v === '1' ? null : true, cheers: null });
+      if (k === 'msg') return GB.ref().update({ 'game/msgOff': v === '1' ? null : true, cheerMsgs: null });
+      if (k === 'ox' || k === 'text') { const max = (k === 'ox' ? GB.bankOX : GB.bankText).length; st[k] = Math.max(0, Math.min(max, (Number(st[k]) || 0) + Number(v))); return saveSetup(); }
+      if (k === 'difficulty') { st.difficulty = v; return saveSetup(); }
+      if (k === 'final') { st.includeFinal = v === '1'; return saveSetup(); }
+      if (k === 'reroll') return saveSetup();
+      if (k === 'resetKeep') {
+        if (!confirm('참가자는 그대로 두고 모두 생존 상태로 처음부터 다시 할까요?')) return;
+        const upd = { answers: null, appeals: null, cheers: null, cheerMsgs: null };
+        Object.keys(players).forEach((p) => { upd[`players/${p}/alive`] = true; upd[`players/${p}/out`] = null; upd[`players/${p}/rev`] = null; upd[`players/${p}/late`] = false; upd[`players/${p}/appealOk`] = null; });
+        upd.game = keepSetupTV();
+        return GB.ref().update(upd);
+      }
+      if (k === 'resetAll') {
+        if (!confirm('⚠️ 참가자·답·진행 상태를 모두 지울까요? 참가자는 다시 입장해야 해요.')) return;
+        return GB.ref().set({ game: keepSetupTV() });
+      }
+    } catch (e) { console.warn(e); }
+  }
+
+  /* ---------- 자동 진행: 숨은 진행 창 + TV 조작 (Enter·클릭·P·R) ---------- */
+  function autoInit() {
+    const f = document.createElement('iframe');
+    f.src = 'host.html?pc=1&auto=1'; f.title = '자동 진행'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    f.style.cssText = 'position:fixed;width:1px;height:1px;left:-10px;top:-10px;border:0;opacity:0;pointer-events:none';
+    document.body.appendChild(f);
+    const chip = document.createElement('div'); chip.id = 'auto-chip'; chip.hidden = true; document.body.appendChild(chip);
+    const tchip = document.createElement('div'); tchip.id = 'test-chip'; tchip.textContent = '🧪 테스트 모드 · 혼자서도 끝까지'; tchip.hidden = true; document.body.appendChild(tchip);
+    const cmd = (c) => GB.ref('autoCmd').set({ c, at: GB.now() }).catch(() => {});
+    const act = (k) => {
+      const ph = game.phase || 'lobby';
+      if (k === 'settings') { if (ph === 'lobby') toggleSettings(); return; }
+      if (k === 'rules' && ph === 'lobby') { GB.ref('game/showRules').set(game.showRules ? null : true); return; }
+      if (k === 'test') { if (ph === 'lobby') GB.ref('game/testMode').set(game.testMode ? null : true); return; }
+      if (!GB.isAuto(game)) return;
+      if (k === 'start' && ph === 'lobby') cmd('start');
+      else if (k === 'start' && ph === 'reveal') cmd('skip');
+      else if (k === 'rules' && ph === 'lobby') GB.ref('game/showRules').set(game.showRules ? null : true);
+      else if (k === 'pause' && (ph === 'reveal' || ph === 'locked')) GB.ref('game/autoPause').set(game.autoPause ? null : true);
+    };
+    document.addEventListener('keydown', (e) => {
+      if (ov && document.body.contains(ov)) { e.preventDefault(); ov.click(); return; } // 첫 키 = 소리 켜기 (리모컨·키보드)
+      const k = e.key;
+      if (setEl && !setEl.hidden && k !== 'Escape' && k !== 's' && k !== 'S' && k !== 'ㄴ') return; // 설정 창이 열려 있으면 다른 키는 무시
+      if (k === 'Enter' || k === ' ' || k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); act('start'); }
+      else if (k === 'p' || k === 'P' || k === 'ㅔ') act('pause');
+      else if (k === 'r' || k === 'R' || k === 'ㄱ') act('rules');
+      else if (k === 't' || k === 'T' || k === 'ㅅ') act('test');
+      else if (k === 's' || k === 'S' || k === 'ㄴ') act('settings');
+      else if (k === 'Escape' && setEl && !setEl.hidden) toggleSettings(false);
+    });
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-tv]'); if (b) act(b.dataset.tv); });
+    // 공개 화면: 다음까지 남은 시간 / 일시정지 표시
+    setInterval(() => {
+      tchip.hidden = !game.testMode || game.phase === 'winner';
+      const on = GB.isAuto(game) && (game.phase === 'reveal' || game.phase === 'locked');
+      if (!on) { chip.hidden = true; return; }
+      chip.hidden = false;
+      if (game.autoPause) { chip.className = 'paused'; chip.textContent = '⏸ 일시정지 · P로 계속'; return; }
+      chip.className = '';
+      const left = game.phase === 'reveal' && game.autoNextAt ? Math.max(0, Math.ceil((game.autoNextAt - GB.now()) / 1000)) : null;
+      chip.textContent = left != null ? `🤖 다음까지 ${left}초 · Enter 넘기기 · P 멈춤` : '🤖 자동 진행 · P 멈춤';
+    }, 250);
+  }
+  /* 응원글: 오른쪽 아래에 최대 3개까지 쌓였다 사라짐 (이름 없음) */
+  let msgBox = null;
+  function showMsg(text) {
+    if (game.msgOff || S.cheerText === false) return;
+    if (!['lobby', 'reveal', 'winner'].includes(game.phase || 'lobby')) return; // 문제·마감 중에는 안 띄움
+    if (!msgBox) { msgBox = document.createElement('div'); msgBox.id = 'msg-box'; document.body.appendChild(msgBox); }
+    const el = document.createElement('div'); el.className = 'tv-msg';
+    el.innerHTML = '<span>💬</span>' + esc(String(text).slice(0, 30));
+    msgBox.appendChild(el);
+    while (msgBox.children.length > 3) msgBox.firstElementChild.remove();
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, 7000);
+  }
+  function watchMsgs() {
+    if (S.cheerText === false) return;
+    try {
+      const r = GB.ref('cheerMsgs');
+      if (typeof r.limitToLast !== 'function') return;
+      r.limitToLast(10).on('child_added', (s) => {
+        const v = s.val();
+        if (!v || typeof v.m !== 'string' || !v.m.trim()) return;
+        if (Math.abs(GB.now() - (Number(v.t) || 0)) > 8000) return;
+        showMsg(v.m);
+      });
+    } catch (e) { /* 없어도 진행엔 지장 없음 */ }
+  }
   function startSync() {
   watchCheers();
+  watchMsgs();
+  autoInit();
   GB.ref('game').on('value', (s) => {
-    game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render();
+    game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings();
     // 이의신청 인정 알림 (이름 없이)
     const note = game.appealNote;
     if (lastNote === null) lastNote = note ? note.id : 0;

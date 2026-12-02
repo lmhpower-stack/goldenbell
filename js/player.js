@@ -6,13 +6,14 @@
   'use strict';
   const { $, $$, esc } = GB;
   const S = GB.S;
+  if (!GB.phoneGate('player')) return; // PC에서 열면 안내만
   const app = $('#app');
   const LS = 'goldenbell_name';
   // 이 폰을 구별하는 표식 (같은 닉네임을 다른 사람이 쓰는 걸 막기 위함)
   let DEV = localStorage.getItem('goldenbell_dev');
   if (!DEV) { DEV = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('goldenbell_dev', DEV); }
 
-  let cheerBar = null, lastCheer = 0; // 응원 버튼
+  let cheerBar = null, lastCheer = 0, msgSheet = null, lastMsg = 0; // 응원 버튼 · 응원글
   let sendState = null, apSending = false; // 서버가 실제로 받았는지 (로컬 반영과 구분)
   let pid = null, me = null, game = { phase: 'lobby' }, myAns = null, myAppeal = null, apRef = null, apQ = null;
   let myAnsRef = null, myAnsQ = null, key = '', fxKey = '', renderTimer = null;
@@ -139,13 +140,18 @@
   /* ---------- 응원 이모티콘 (익명) ---------- */
   function cheerUpdate(show) {
     const list = S.cheers || [];
-    show = show && list.length > 0 && !game.cheersOff;
+    const emo = list.length > 0 && !game.cheersOff;
+    // 응원글: 대기·정답 공개·우승 화면에서만 (문제·마감 중에는 답을 흘릴 수 있어 막음)
+    const msgOk = S.cheerText !== false && !game.msgOff && ['lobby', 'reveal', 'winner'].includes(game.phase || 'lobby');
+    show = show && (emo || msgOk);
     document.body.classList.toggle('cheer-on', !!show);
-    if (!show) { if (cheerBar) cheerBar.hidden = true; return; }
+    if (!show) { if (cheerBar) cheerBar.hidden = true; closeMsg(); return; }
     if (!cheerBar) {
       cheerBar = document.createElement('div'); cheerBar.className = 'cheer-bar';
-      cheerBar.innerHTML = list.map((e, i) => `<button type="button" data-ci="${i}" aria-label="응원 ${esc(e)}">${esc(e)}</button>`).join('');
+      cheerBar.innerHTML = list.map((e, i) => `<button type="button" data-ci="${i}" aria-label="응원 ${esc(e)}">${esc(e)}</button>`).join('') +
+        '<button type="button" class="msg-btn" data-msg="1" aria-label="응원글 쓰기">💬</button>';
       cheerBar.addEventListener('click', (ev) => {
+        if (ev.target.closest('[data-msg]')) { openMsg(); return; }
         const b = ev.target.closest('[data-ci]'); if (!b) return;
         const now = Date.now();
         if (now - lastCheer < 1200) { b.classList.add('wait'); setTimeout(() => b.classList.remove('wait'), 300); return; }
@@ -156,6 +162,31 @@
       document.body.appendChild(cheerBar);
     }
     cheerBar.hidden = false;
+    cheerBar.querySelectorAll('[data-ci]').forEach((x) => { x.hidden = !emo; });
+    const mb = cheerBar.querySelector('[data-msg]'); if (mb) mb.hidden = !msgOk;
+    if (!msgOk) closeMsg();
+  }
+  /* 응원글 (이름 없이 TV에 잠깐 떠요) */
+  function closeMsg() { if (msgSheet) { msgSheet.remove(); msgSheet = null; } }
+  function openMsg() {
+    if (msgSheet) { closeMsg(); return; }
+    const wait = Math.ceil((lastMsg + 15000 - Date.now()) / 1000);
+    if (wait > 0) { toast(`응원글은 ${wait}초 뒤에 다시 쓸 수 있어요`); return; }
+    msgSheet = document.createElement('form'); msgSheet.className = 'msg-sheet'; msgSheet.autocomplete = 'off';
+    msgSheet.innerHTML = `<p>💬 응원글 · <b>이름 없이</b> TV에 잠깐 떠요</p>
+      <div class="msg-row"><input maxlength="30" placeholder="예: 다들 파이팅! 🥃" enterkeyhint="send"><button type="submit" class="btn btn-gold">보내기</button></div>
+      <button type="button" class="msg-cancel">닫기</button>`;
+    document.body.appendChild(msgSheet);
+    const inp = msgSheet.querySelector('input'); setTimeout(() => inp.focus(), 50);
+    msgSheet.querySelector('.msg-cancel').onclick = closeMsg;
+    msgSheet.onsubmit = (e) => {
+      e.preventDefault();
+      const m = inp.value.replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!m) { inp.focus(); return; }
+      lastMsg = Date.now();
+      try { const r = GB.ref('cheerMsgs'); if (typeof r.push === 'function') r.push({ m, t: GB.TS }).catch(() => {}); } catch (err) { /* 조용히 */ }
+      closeMsg(); toast('TV에 띄웠어요 (이름 없이)');
+    };
   }
   function render() {
     if (!me || !pid) { cheerUpdate(false); return; }
@@ -309,7 +340,7 @@
   }
 
   /* ---------- 이의신청 ---------- */
-  const canAppeal = (q, res) => game.phase === 'reveal' && res === 'out' && q.type !== 'number' && q.round !== 'revival';
+  const canAppeal = (q, res) => !GB.isAuto(game) && game.phase === 'reveal' && res === 'out' && q.type !== 'number' && q.round !== 'revival';
   function appealHtml(q, res) {
     if (myAppeal && myAppeal.status === 'pending') return apSending ? '<div class="appeal-state">⏳ 이의신청 보내는 중… (연결 확인 중)</div>' : '<div class="appeal-state">🙋 이의신청 접수됨 · 진행자가 확인하고 있어요</div>';
     if (myAppeal && myAppeal.status === 'rejected') return '<div class="appeal-state no">이의신청이 반려됐어요 · 관전으로 함께해요</div>';

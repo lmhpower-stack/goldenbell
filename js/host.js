@@ -5,9 +5,17 @@
   'use strict';
   const { $, esc } = GB;
   const S = GB.S;
+  // 자동 진행 담당: TV가 숨은 창(host.html?pc=1&auto=1)으로 이 화면을 열어 진행자 대신 버튼을 눌러 줌
+  const AUTO = /[?&]auto=1\b/.test(location.search) && window.parent !== window;
+  if (!AUTO && !GB.phoneGate('host')) return; // PC에서 열면 안내만 (점검할 땐 주소 끝에 ?pc=1)
+  if (AUTO) {
+    GB.sound = () => {}; // 소리는 TV 본 화면에서만
+    window.confirm = (m) => !/살려서 다시|판정 없이/.test(m);
+    window.alert = (m) => console.warn('[자동 진행]', m);
+  }
 
   /* PIN (questions.js의 settings.hostPin을 채웠을 때만) */
-  if (S.hostPin && sessionStorage.getItem('gb_host_pin') !== String(S.hostPin)) {
+  if (!AUTO && S.hostPin && sessionStorage.getItem('gb_host_pin') !== String(S.hostPin)) {
     const p = prompt('진행자 PIN을 입력하세요');
     if (p !== String(S.hostPin)) { document.body.innerHTML = '<div class="config-error"><h2>PIN이 달라요</h2><p>새로고침해서 다시 입력하세요.</p></div>'; return; }
     sessionStorage.setItem('gb_host_pin', p);
@@ -65,6 +73,8 @@
   const PHASE = { lobby: '대기 중', question: '문제 진행 중', locked: '마감 · 판정 대기', reveal: '정답 공개됨', winner: '우승 발표' };
   function renderStatus() {
     const qb = $('[data-act="toLobby"]');
+    const tb = $('[data-act="testMode"]');
+    if (tb) { tb.textContent = game.testMode ? '🧪 테스트 모드 끄기 (지금 켜져 있음)' : '🧪 테스트 모드 켜기 (혼자서도 끝까지 · 탈락해도 다음 문제에 다시 참여)'; tb.classList.toggle('btn-revive', !!game.testMode); }
     const cb = $('[data-act="cheers"]');
     if (cb) { cb.textContent = game.cheersOff ? '🎉 응원 이모티콘 켜기 (지금 꺼져 있음)' : '🎉 응원 이모티콘 끄기 (참가자폰·TV에서 사라짐)'; cb.style.display = (S.cheers || []).length ? '' : 'none'; }
     if (qb) qb.textContent = game.showQR ? '📱 TV QR 끄기 (지금 켜져 있음)' : '📱 TV에 QR 띄우기 (늦게 온 사람용 · 게임은 그대로)';
@@ -80,7 +90,7 @@
 
   /* ---------- 메인 조작 카드 ---------- */
   function renderMain(soft) {
-    const k = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' ? (game.showRules ? 'R' : '') + JSON.stringify(game.setup || {}) + GB.playlistIds(game).join(',') : game.phase === 'reveal' ? ':' + JSON.stringify([game.reveal && game.reveal.after, game.reveal && game.reveal.eliminated]) : '');
+    const k = (GB.isAuto(game) ? 'A' : 'M') + game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' ? (game.showRules ? 'R' : '') + JSON.stringify(game.setup || {}) + GB.playlistIds(game).join(',') : game.phase === 'reveal' ? ':' + JSON.stringify([game.reveal && game.reveal.after, game.reveal && game.reveal.eliminated]) : '');
     if (k === mainKey && (!soft || game.phase === 'question')) return;
     mainKey = k;
     const q = curQ();
@@ -90,6 +100,12 @@
     else if (game.phase === 'locked') el.innerHTML = q.type === 'text' ? viewText(q) : q.type === 'number' ? viewNumber(q) : viewChoice(q);
     else if (game.phase === 'reveal') el.innerHTML = viewReveal(q, game.reveal || {});
     else if (game.phase === 'winner') el.innerHTML = viewWinner();
+    const auto = GB.isAuto(game);
+    document.body.classList.toggle('autohost', auto && !AUTO);
+    if (!AUTO) el.insertAdjacentHTML('afterbegin', auto
+      ? `<div class="card auto-banner"><b>🤖 자동 진행 중</b><p>TV가 알아서 문제를 내고, 공개하고, 다음으로 넘겨요. 진행폰은 보기만 해도 돼요.<br><small>TV: Enter·클릭 = 시작/넘기기 · P = 일시정지 · R = 규칙</small></p>
+        <button class="btn btn-ghost" data-act="autoOff">✋ 수동 진행으로 바꾸기 (진행폰이 직접)</button></div>`
+      : `<div class="card auto-off"><button class="btn btn-ghost" data-act="autoOn">🤖 자동 진행으로 바꾸기 (진행폰 없이 TV가 진행)</button></div>`);
   }
 
   const qHead = (q, tag) => `<div class="tag">${esc(tag)} · ${esc(GB.roundLabel(q))} ${esc(GB.qNumber(q))}</div>
@@ -113,7 +129,7 @@
       ${stepper('OX', 'ox', GB.bankOX.length)}
       ${stepper('주관식', 'text', GB.bankText.length)}
       <label class="final-toggle"><input type="checkbox" data-act2="final" ${st.includeFinal ? 'checked' : ''} ${GB.finalQ ? '' : 'disabled'}>
-        마지막 문제 포함 <small>(‘글렌’의 뜻)</small></label>
+        마지막 문제 포함 <small>(‘샴페인의 아버지’)</small></label>
       <div class="seg">${Object.entries(GB.DIFF).map(([k, v]) =>
         `<button class="${st.difficulty === k ? 'on' : ''}" data-act="setup" data-k="difficulty" data-v="${k}">${v}</button>`).join('')}</div>
       <p class="sumline">총 <b>${list.length}</b>문제 · 쉬움 ${cnt[1]} · 보통 ${cnt[2]} · 어려움 ${cnt[3]} · 예상 약 ${GB.estimateMinutes(GB.playlistIds(game))}분</p>
@@ -239,14 +255,14 @@
     const btns = [];
     if (q.round === 'sudden' && r.winnerPid) {
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(r.winnerPid)}">🔔 우승자 발표 — ${esc(r.winnerName)}</button>`);
-    } else if (after === 1) {
+    } else if (after === 1 && !game.testMode) {
       const k = aliveKeys()[0];
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(k)}">🔔 골든벨 울리기 — ${esc(nameOf(k))}</button>`);
     }
     const canRev = GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && q.round !== 'sudden';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
     if (n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ 다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
-    if (!n && after > 1 && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
+    if (!n && (after > 1 || (game.testMode && after >= 1)) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
     let sum = '';
     if (q.round === 'revival') sum = `부활 ${r.revived || 0}명` + (r.revCorrect > (r.revived || 0) ? ` (정답 ${r.revCorrect}명 중 빠른 순)` : '');
     else if (q.type === 'number') sum = r.winnerName ? `가장 가까운 사람: ${esc(r.winnerName)} (${esc(r.winnerAnswer)})` : '';
@@ -345,6 +361,10 @@
       if (p.out === q.id && clr[`players/${k}/alive`] !== true) clr[`players/${k}/out`] = q.id + '@prev';
       if (p.rev === q.id) clr[`players/${k}/rev`] = q.id + '@prev';
     });
+    // 테스트 모드: 일반 문제를 열 때 탈락자를 모두 되살려 혼자서도 끝까지 (패자부활·서든데스는 그대로)
+    if (game.testMode && q.round !== 'revival' && q.round !== 'sudden') {
+      Object.entries(players).forEach(([k, p]) => { if (!p.alive && !p.late && clr[`players/${k}/alive`] !== true) { clr[`players/${k}/alive`] = true; clr[`players/${k}/out`] = null; } });
+    }
     await GB.ref().update(clr);
     const start = GB.now() + (Number(S.readySeconds) || 0) * 1000;
     const upd = { phase: 'question', qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
@@ -499,12 +519,12 @@
   // 초기화할 때 같은 조건으로 문제를 새로 뽑음 (리허설에서 본 문제가 본게임에 그대로 나오지 않게)
   const keepSetup = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null };
   };
 
   async function resetKeep() {
     if (!confirm('참가자는 그대로 두고 모두 생존 상태로 처음부터 다시 할까요?')) return;
-    const upd = { answers: null, cheers: null };
+    const upd = { answers: null, cheers: null, cheerMsgs: null };
     upd.appeals = null;
     Object.keys(players).forEach((k) => { upd[`players/${k}/alive`] = true; upd[`players/${k}/out`] = null; upd[`players/${k}/rev`] = null; upd[`players/${k}/late`] = false; upd[`players/${k}/appealOk`] = null; });
     upd.game = keepSetup();
@@ -529,8 +549,11 @@
     openPicked: () => { const id = $('#q-pick').value; if (id && confirm('이 문제를 지금 열까요?')) return openQ(id); },
     toLobby: () => GB.ref('game/showQR').set(game.showQR ? null : true),
     cheers: () => GB.ref().update({ 'game/cheersOff': game.cheersOff ? null : true, cheers: null }),
+    testMode: () => GB.ref('game/testMode').set(game.testMode ? null : true),
     unbell: () => confirm('우승 발표를 취소하고 정답 공개 화면으로 돌아갈까요?') && GB.ref('game').update({ phase: 'reveal', winner: null, seq: (game.seq || 0) + 1 }),
     resetKeep, resetAll,
+    autoOff: () => confirm('수동 진행으로 바꿀까요? 이제 진행폰에서 직접 공개·다음 문제를 눌러야 해요.') && GB.ref('game').update({ auto: false, autoNextAt: null, autoPause: null }),
+    autoOn: () => confirm('자동 진행으로 바꿀까요? TV가 알아서 공개하고 다음 문제로 넘겨요. (이의신청은 받지 않아요)') && GB.ref('game/auto').set(true),
   };
 
   document.addEventListener('click', async (e) => {
@@ -581,7 +604,82 @@
     }
   }, 250);
   document.addEventListener('click', () => { GB.unlockAudio(); GB.keepAwake(); }, { once: true });
+  /* ---------- 자동 진행 엔진 (AUTO 창에서만 동작) ---------- */
+  const AT = Object.assign({ suspense: 1.5, showOX: 9, showText: 12, showRevival: 10, showSudden: 9 }, S.autoTiming || {});
+  const DRV = Math.random().toString(36).slice(2);
+  let leaseOk = false, autoBusy = false, waitKey = '', waitUntil = 0, pausedAt = 0, skipReq = false, lastCmd = 0;
+  function renewLease() { // TV가 두 대 열려도 한 대만 진행하도록
+    const ref = GB.ref('autoLease');
+    Promise.resolve(ref.transaction((l) => {
+      const now = GB.now();
+      if (!l || l.id === DRV || now - (l.at || 0) > 8000) return { id: DRV, at: now };
+      return undefined;
+    })).catch(() => {}).then(() => ref.get()).then((s) => { const v = s && s.val(); leaseOk = !!(v && v.id === DRV); }).catch(() => {});
+  }
+  function showFor(q) {
+    if (!q) return AT.showOX;
+    if (q.round === 'revival') return AT.showRevival;
+    if (q.round === 'sudden') return AT.showSudden;
+    return q.type === 'text' ? AT.showText : AT.showOX;
+  }
+  async function autoStep() {
+    const ph = game.phase || 'lobby', q = curQ();
+    if (ph === 'locked' && q) {
+      if (q.type === 'text') await revealText();
+      else if (q.type === 'number') {
+        await revealNumber();
+        const g = (await GB.ref('game').get()).val() || {};
+        if (g.phase === 'locked' && g.qid === q.id) { // 숫자 답이 하나도 없으면 다시 출제 (테스트 모드면 바로 끝)
+          if (game.testMode && aliveKeys().length) await ringBell(aliveKeys()[0]); else await openQ(q.id);
+        }
+      } else await revealChoice();
+      return;
+    }
+    if (ph === 'reveal') {
+      const r = game.reveal || {}, alive = aliveKeys(), dead = deadKeys().length, n = nextMain();
+      if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid);
+      if (alive.length === 1 && !game.testMode) return ringBell(alive[0]);
+      if (!alive.length) return;
+      if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
+      if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
+      if (GB.suddenQ) return openQ(GB.suddenQ.id);
+    }
+  }
+  async function autoTick() {
+    if (!AUTO || autoBusy || !GB.isAuto(game) || !leaseOk) return;
+    const ph = game.phase || 'lobby', q = curQ(), now = GB.now();
+    const key = ph + ':' + (game.seq || 0) + ':' + (game.qid || '');
+    if (key !== waitKey) {
+      waitKey = key; skipReq = false;
+      if (ph === 'locked') waitUntil = (game.deadline || now) + 4300 + AT.suspense * 1000;
+      else if (ph === 'reveal') waitUntil = now + showFor(q) * 1000;
+      else waitUntil = 0;
+      const nextAt = ph === 'reveal' ? waitUntil : null;
+      if ((game.autoNextAt || null) !== nextAt) GB.ref('game/autoNextAt').set(nextAt).catch(() => {});
+    }
+    if (game.autoPause) { if (!pausedAt) pausedAt = now; return; }
+    if (pausedAt) { waitUntil += now - pausedAt; pausedAt = 0; if (ph === 'reveal') GB.ref('game/autoNextAt').set(waitUntil).catch(() => {}); }
+    if (ph !== 'locked' && ph !== 'reveal') return;
+    if (now < waitUntil && !(skipReq && ph === 'reveal')) return;
+    autoBusy = true;
+    try { await autoStep(); } catch (e) { console.warn('[자동 진행]', e.message); waitUntil = GB.now() + 3000; } finally { autoBusy = false; }
+  }
+  function autoCommand(c) { // TV에서 보낸 명령 (시작 · 넘기기)
+    if (!c || !c.at || c.at <= lastCmd) return;
+    lastCmd = c.at;
+    if (!AUTO || !leaseOk || !GB.isAuto(game) || GB.now() - c.at > 10000) return;
+    if (c.c === 'start' && (game.phase || 'lobby') === 'lobby' && GB.mainList.length && !autoBusy) {
+      autoBusy = true; openQ(GB.mainList[0].id).catch((e) => console.warn(e)).finally(() => { autoBusy = false; });
+    }
+    if (c.c === 'skip' && game.phase === 'reveal') skipReq = true;
+  }
+  if (AUTO) {
+    renewLease(); setInterval(renewLease, 3000);
+    setInterval(autoTick, 400);
+  }
+
   function startSync() {
+  if (AUTO) GB.ref('autoCmd').on('value', (s) => autoCommand(s.val()));
   GB.ref('game').on('value', (s) => {
     game = s.val() || { phase: 'lobby' };
     GB.applyPlaylist(game);

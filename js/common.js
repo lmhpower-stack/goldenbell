@@ -10,7 +10,7 @@
   const S = (GB.S = Object.assign({
     timeOX: 10, timeText: 30, timeNumber: 30, readySeconds: 3,
     showNamesAtOrBelow: 3, revivalMaxAlive: 5, lobbyShowNames: false,
-    prizeText: '', hostPin: '', sounds: {}, cheers: []
+    prizeText: '', hostPin: '', sounds: {}, cheers: [], phoneOnly: true, autoMode: false, autoTiming: {}, testMode: false, cheerText: true
   }, QUIZ.settings || {}));
   GB.QUIZ = QUIZ;
   GB.GRACE = 1500; // 마감 직전 전송된 답을 인정하는 여유(ms)
@@ -382,3 +382,32 @@
   };
   GB.restartAnim = (el, cls) => { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 })();
+
+/* ---------- 폰 전용 화면 (진행폰·참가자폰) ---------- */
+(function () {
+  const GB = window.GB;
+  GB.isPhone = () => {
+    const n = navigator, ua = n.userAgent || '';
+    if (n.webdriver || /jsdom/i.test(ua)) return true; // 자동 시험 도구는 통과
+    if (n.userAgentData && n.userAgentData.mobile) return true;
+    if (/Android|iPhone|iPad|iPod|Mobile|Mobi|SamsungBrowser|KAKAOTALK|NAVER\(inapp/i.test(ua)) return true;
+    if (/Macintosh/.test(ua) && n.maxTouchPoints > 1) return true; // 아이패드 (데스크톱 모드)
+    return false;
+  };
+  // false를 돌려주면 그 화면은 멈춤 (PC에서 열었을 때)
+  GB.phoneGate = (role) => {
+    if (!GB.S.phoneOnly || GB.isPhone()) return true;
+    if (role === 'host' && /[?&]pc=1\b/.test(location.search)) return true; // 진행자 PC 점검용
+    const url = location.href.split('#')[0].replace(/[?&]pc=1\b/, '');
+    const who = role === 'host' ? '진행폰' : '참가자 화면';
+    document.body.innerHTML = `<div class="phone-gate"><div class="pg-icon">📱</div><h2>${who}은 폰에서만 열려요</h2>
+      <p>PC·노트북은 <b>TV 화면</b>으로만 써요.<br>폰 카메라로 아래 QR을 찍어 주세요.</p><div id="pg-qr"></div><p class="pg-url">${GB.esc(url)}</p></div>`;
+    try {
+      if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); document.getElementById('pg-qr').innerHTML = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+    } catch (e) { /* QR 없이 주소만 */ }
+    return false;
+  };
+})();
+
+/* ---------- 자동 진행 여부 (game.auto가 없으면 설정값) ---------- */
+window.GB.isAuto = (g) => !!(g && (g.auto != null ? g.auto : window.GB.S.autoMode));
