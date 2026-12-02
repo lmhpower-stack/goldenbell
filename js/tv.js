@@ -508,7 +508,7 @@
       if (k === 'rules' && ph === 'lobby') { GB.ref('game/showRules').set(game.showRules ? null : true); return; }
       if (k === 'test') { if (ph === 'lobby') GB.ref('game/testMode').set(game.testMode ? null : true); return; }
       if (!GB.isAuto(game)) return;
-      if (k === 'start' && ph === 'lobby') { if (!Object.keys(players).length) { tvNotice('아직 입장한 참가자가 없어요 · 폰으로 QR을 찍어 입장해 주세요'); return; } cmd('start'); }
+      if (k === 'start' && ph === 'lobby') { if (!Object.values(players).some((p) => p.alive)) { tvNotice('참여할 참가자가 없어요 · 폰으로 QR을 찍어 입장해 주세요'); return; } cmd('start'); }
       else if (k === 'start' && ph === 'reveal') cmd('skip');
       else if (k === 'rules' && ph === 'lobby') GB.ref('game/showRules').set(game.showRules ? null : true);
       else if (k === 'pause' && (ph === 'reveal' || ph === 'locked')) GB.ref('game/autoPause').set(game.autoPause ? null : true);

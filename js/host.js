@@ -342,9 +342,9 @@
   /* ---------- 동작 ---------- */
   async function openQ(id) {
     const q = GB.qById(id); if (!q) return;
-    const joined = Object.values(players).filter((p) => !p.late || p.alive).length;
+    const joined = Object.values(players).filter((p) => p.alive).length; // 생존(참여 가능) 인원
     if ((game.phase || 'lobby') === 'lobby' && !joined) { // 참가자 없이 시작하면 아무도 못 푸는 게임이 됨
-      if (AUTO || !confirm('아직 입장한 참가자가 없어요. 그래도 시작할까요?')) return;
+      if (AUTO || !confirm('참여할 수 있는 참가자가 없어요 (입장 0명 또는 모두 탈락 상태). 그래도 시작할까요?')) return;
     }
     if ((game.phase === 'question' || game.phase === 'locked') && game.qid !== id) {
       const cq = GB.qById(game.qid);
@@ -645,7 +645,7 @@
       const r = game.reveal || {}, alive = aliveKeys(), dead = deadKeys().length, n = nextMain();
       if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid);
       if (alive.length === 1 && !game.testMode) return ringBell(alive[0]);
-      if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤
+      if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤 (탈락만 있으면 테스트 모드가 되살림)
       if (!alive.length && !game.testMode) return;
       if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
       if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
