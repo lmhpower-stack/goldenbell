@@ -369,7 +369,7 @@
     });
     // 테스트 모드: 일반 문제를 열 때 탈락자를 모두 되살려 혼자서도 끝까지 (패자부활·서든데스는 그대로)
     if (game.testMode && q.round !== 'revival') {
-      Object.entries(players).forEach(([k, p]) => { if (!p.alive && !p.late && clr[`players/${k}/alive`] !== true) { clr[`players/${k}/alive`] = true; clr[`players/${k}/out`] = null; } });
+      Object.entries(players).forEach(([k, p]) => { if (!p.alive && clr[`players/${k}/alive`] !== true) { clr[`players/${k}/alive`] = true; clr[`players/${k}/out`] = null; clr[`players/${k}/late`] = false; } });
     }
     await GB.ref().update(clr);
     const start = GB.now() + (Number(S.readySeconds) || 0) * 1000;
