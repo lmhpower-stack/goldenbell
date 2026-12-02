@@ -666,6 +666,16 @@
     }
     if (game.autoPause) { if (!pausedAt) pausedAt = now; return; }
     if (pausedAt) { waitUntil += now - pausedAt; pausedAt = 0; if (ph === 'reveal') GB.ref('game/autoNextAt').set(waitUntil).catch(() => {}); }
+    // 참여할 사람이 0명이면 기다리지 않고 바로 대기 화면으로 (테스트 모드는 참가자 기록만 있으면 되살려서 계속)
+    if (ph !== 'lobby' && ph !== 'winner') {
+      const ps = Object.values(players), aliveN = ps.filter((p) => p.alive).length;
+      const qq = curQ(), revEligible = qq && qq.round === 'revival' ? ps.filter((p) => !p.alive && !p.late).length : 0;
+      if (!aliveN && !revEligible && !(game.testMode && ps.length)) {
+        autoBusy = true;
+        GB.ref('game').set(Object.assign(keepSetup(), { emptyEnd: GB.now() })).catch(() => {}).finally(() => { autoBusy = false; });
+        return;
+      }
+    }
     if (ph !== 'locked' && ph !== 'reveal') return;
     if (now < waitUntil && !(skipReq && ph === 'reveal')) return;
     autoBusy = true;

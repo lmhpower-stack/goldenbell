@@ -502,6 +502,7 @@
       n.textContent = t; n.classList.remove('show'); void n.offsetWidth; n.classList.add('show');
       clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove('show'), 3500);
     };
+    window.__tvNotice = tvNotice;
     const cmd = (c) => GB.ref('autoCmd').set({ c, at: GB.now() }).catch(() => {});
     const act = (k) => {
       const ph = game.phase || 'lobby';
@@ -529,7 +530,10 @@
     // 공개 화면: 다음까지 남은 시간 / 일시정지 표시
     setInterval(() => {
       tchip.hidden = !game.testMode || game.phase === 'winner';
-      wchip.hidden = game.phase !== 'winner' || !!(setEl && !setEl.hidden);
+      // 설정 버튼은 항상 (마우스로 눌러도 됨): 우승 화면에선 크게, 나머지는 작게
+      wchip.hidden = !!(setEl && !setEl.hidden);
+      const wtxt = game.phase === 'winner' ? '⚙️ 다시 하기·설정 <small>S</small>' : '⚙️ <small>S</small>';
+      if (wchip.innerHTML !== wtxt) wchip.innerHTML = wtxt;
       const on = GB.isAuto(game) && (game.phase === 'reveal' || game.phase === 'locked');
       if (!on) { chip.hidden = true; return; }
       chip.hidden = false;
@@ -570,6 +574,7 @@
   autoInit();
   GB.ref('game').on('value', (s) => {
     game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings();
+    if (game.phase === 'lobby' && game.emptyEnd && GB.now() - game.emptyEnd < 8000 && window.__tvNotice) window.__tvNotice('참여할 참가자가 없어 대기 화면으로 돌아왔어요 · 폰으로 입장해 주세요');
     // 이의신청 인정 알림 (이름 없이)
     const note = game.appealNote;
     if (lastNote === null) lastNote = note ? note.id : 0;
