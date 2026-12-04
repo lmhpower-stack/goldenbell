@@ -525,7 +525,7 @@
   // 초기화할 때 같은 조건으로 문제를 새로 뽑음 (리허설에서 본 문제가 본게임에 그대로 나오지 않게)
   const keepSetup = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
   };
 
   async function resetKeep() {

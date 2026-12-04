@@ -173,7 +173,7 @@
     const wait = Math.ceil((lastMsg + 15000 - Date.now()) / 1000);
     if (wait > 0) { toast(`응원글은 ${wait}초 뒤에 다시 쓸 수 있어요`); return; }
     msgSheet = document.createElement('form'); msgSheet.className = 'msg-sheet'; msgSheet.autocomplete = 'off';
-    msgSheet.innerHTML = `<p>💬 응원글 · <b>이름 없이</b> TV에 잠깐 떠요</p>
+    msgSheet.innerHTML = `<p>💬 응원글 · ${game.msgAnon ? '<b>이름 없이</b>' : `<b>${esc(me && me.name ? me.name : '내 이름')}</b> 이름과 함께`} TV에 잠깐 떠요</p>
       <div class="msg-row"><input maxlength="30" placeholder="예: 다들 파이팅! 🥃" enterkeyhint="send"><button type="submit" class="btn btn-gold">보내기</button></div>
       <button type="button" class="msg-cancel">닫기</button>`;
     document.body.appendChild(msgSheet);
@@ -184,8 +184,8 @@
       const m = inp.value.replace(/\s+/g, ' ').trim().slice(0, 30);
       if (!m) { inp.focus(); return; }
       lastMsg = Date.now();
-      try { const r = GB.ref('cheerMsgs'); if (typeof r.push === 'function') r.push({ m, t: GB.TS }).catch(() => {}); } catch (err) { /* 조용히 */ }
-      closeMsg(); toast('TV에 띄웠어요 (이름 없이)');
+      try { const r = GB.ref('cheerMsgs'); if (typeof r.push === 'function') r.push({ m, n: me && me.name ? String(me.name).slice(0, 12) : null, t: GB.TS }).catch(() => {}); } catch (err) { /* 조용히 */ }
+      closeMsg(); toast(game.msgAnon ? 'TV에 띄웠어요 (이름 없이)' : 'TV에 띄웠어요');
     };
   }
   function render() {

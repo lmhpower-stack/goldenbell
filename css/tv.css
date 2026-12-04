@@ -282,3 +282,6 @@ body[data-rules="1"] #qr-overlay .qo-txt { font-size: 1.8vh; }
 .st-qr { flex: 0 0 auto; width: 13vh; height: 13vh; background: #fff; border-radius: 1vh; padding: .6vh; }
 .st-qr svg { width: 100%; height: 100%; display: block; }
 .st-help b { color: #ffb3aa; }
+.tv-msg .msg-name { color: var(--gold2); margin-right: .6vw; }
+.st-label { margin: .2vh 0 .4vh; font-size: 1.7vh; }
+.st-grid section { padding: 1.2vh 1.1vw; }

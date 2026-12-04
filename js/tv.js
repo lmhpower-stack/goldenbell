@@ -450,7 +450,7 @@
         <section><h3>주관식 채점</h3>${seg('strict', [['0', '너그럽게'], ['1', '🎯 엄격 모드']], game.strict ? 1 : 0)}
           <p class="st-help">${game.strict ? '정답 목록에 있는 표기만 정답 (띄어쓰기·대소문자만 무시). 예: ‘돈 페리뇽’ ✗' : '정답 목록 + 핵심 단어가 들어간 답도 정답. 예: ‘돈 페리뇽’ ✓ (페리뇽 포함)'} 수동 진행이면 진행폰 체크로 최종 판정해요.</p></section>
         <section><h3>응원</h3>${(S.cheers || []).length ? `<p class="st-label">이모티콘</p>${seg('cheers', [['1', '🎉 켜기'], ['0', '끄기']], game.cheersOff ? 0 : 1)}` : ''}
-          ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}` : ''}</section>
+          ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}${game.msgOff ? '' : seg('msgName', [['1', '🙋 이름 표시'], ['0', '익명']], game.msgAnon ? 0 : 1)}` : ''}</section>
         ${!idle ? '<section class="wide"><h3>문제 구성</h3><p class="st-help">게임 진행 중이에요. 문제 구성은 대기 화면에서 바꿀 수 있어요. 지금 게임을 멈추려면 아래 초기화를 누르세요.</p></section>' : ''}${!idle ? '' : `<section class="wide"><h3>문제 구성</h3>
           <div class="st-steps">${step('OX', 'ox', GB.bankOX.length)}${step('주관식', 'text', GB.bankText.length)}</div>
           ${seg('difficulty', Object.entries(GB.DIFF), st.difficulty)}
@@ -464,7 +464,7 @@
   }
   const keepSetupTV = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
   };
   async function settingAct(k, v) {
     const idle = ['lobby', 'winner'].includes(game.phase || 'lobby');
@@ -481,6 +481,7 @@
       if (k === 'strict') return GB.ref('game/strict').set(v === '1' ? true : null);
       if (k === 'cheers') return GB.ref().update({ 'game/cheersOff': v === '1' ? null : true, cheers: null });
       if (k === 'msg') return GB.ref().update({ 'game/msgOff': v === '1' ? null : true, cheerMsgs: null });
+      if (k === 'msgName') return GB.ref('game/msgAnon').set(v === '1' ? null : true);
       if (k === 'ox' || k === 'text') { const max = (k === 'ox' ? GB.bankOX : GB.bankText).length; st[k] = Math.max(0, Math.min(max, (Number(st[k]) || 0) + Number(v))); return saveSetup(); }
       if (k === 'difficulty') { st.difficulty = v; return saveSetup(); }
       if (k === 'final') { st.includeFinal = v === '1'; return saveSetup(); }
@@ -563,12 +564,12 @@
   }
   /* 응원글: 오른쪽 아래에 최대 3개까지 쌓였다 사라짐 (이름 없음) */
   let msgBox = null;
-  function showMsg(text) {
+  function showMsg(text, name) {
     if (game.msgOff || S.cheerText === false) return;
     if (!['lobby', 'reveal', 'winner'].includes(game.phase || 'lobby')) return; // 문제·마감 중에는 안 띄움
     if (!msgBox) { msgBox = document.createElement('div'); msgBox.id = 'msg-box'; document.body.appendChild(msgBox); }
     const el = document.createElement('div'); el.className = 'tv-msg';
-    el.innerHTML = '<span>💬</span>' + esc(String(text).slice(0, 30));
+    el.innerHTML = '<span>💬</span>' + (name && !game.msgAnon ? `<b class="msg-name">${esc(String(name).slice(0, 12))}</b>` : '') + esc(String(text).slice(0, 30));
     msgBox.appendChild(el);
     while (msgBox.children.length > 3) msgBox.firstElementChild.remove();
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 600); }, 7000);
@@ -582,7 +583,7 @@
         const v = s.val();
         if (!v || typeof v.m !== 'string' || !v.m.trim()) return;
         if (Math.abs(GB.now() - (Number(v.t) || 0)) > 8000) return;
-        showMsg(v.m);
+        showMsg(v.m, v.n);
       });
     } catch (e) { /* 없어도 진행엔 지장 없음 */ }
   }
@@ -592,6 +593,7 @@
   autoInit();
   GB.ref('game').on('value', (s) => {
     game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings();
+    if ((game.phase === 'question' || game.phase === 'locked') && msgBox) msgBox.innerHTML = ''; // 문제가 시작되면 남은 응원글은 바로 지움
     if (game.phase === 'lobby' && game.emptyEnd && GB.now() - game.emptyEnd < 8000 && window.__tvNotice) window.__tvNotice('참여할 참가자가 없어 대기 화면으로 돌아왔어요 · 폰으로 입장해 주세요');
     // 이의신청 인정 알림 (이름 없이)
     const note = game.appealNote;
