@@ -541,7 +541,7 @@
     if (!confirm('⚠️ 게임 초기화: 참가자·답·진행 상태를 모두 지워요. (리허설 후 사용)')) return;
     if (!confirm('정말 모두 지울까요? 참가자는 다시 입장해야 해요.')) return;
     Object.keys(checks).forEach((k) => delete checks[k]);
-    await GB.ref().set({ game: keepSetup() });
+    await GB.ref().set({ game: Object.assign(keepSetup(), { testMode: null }) }); // 모두 지우기 = 테스트 모드도 끔
   }
 
   const ACTIONS = {
@@ -613,6 +613,7 @@
   /* ---------- 자동 진행 엔진 (AUTO 창에서만 동작) ---------- */
   const AT = Object.assign({ suspense: 1.5, showOX: 9, showText: 12, showRevival: 10, showSudden: 9 }, S.autoTiming || {});
   const DRV = Math.random().toString(36).slice(2);
+  let gameLoaded = false, playersLoaded = false, emptySince = 0; // 서버 데이터를 다 받기 전엔 아무 판단도 안 함
   let leaseOk = false, autoBusy = false, waitKey = '', waitUntil = 0, pausedAt = 0, skipReq = false, lastCmd = 0;
   function renewLease() { // TV가 두 대 열려도 한 대만 진행하도록
     const ref = GB.ref('autoLease');
@@ -653,7 +654,7 @@
     }
   }
   async function autoTick() {
-    if (!AUTO || autoBusy || !GB.isAuto(game) || !leaseOk) return;
+    if (!AUTO || autoBusy || !gameLoaded || !playersLoaded || !GB.isAuto(game) || !leaseOk) return;
     const ph = game.phase || 'lobby', q = curQ(), now = GB.now();
     const key = ph + ':' + (game.seq || 0) + ':' + (game.qid || '');
     if (key !== waitKey) {
@@ -670,7 +671,11 @@
     if (ph !== 'lobby' && ph !== 'winner') {
       const ps = Object.values(players), aliveN = ps.filter((p) => p.alive).length;
       const qq = curQ(), revEligible = qq && qq.round === 'revival' ? ps.filter((p) => !p.alive && !p.late).length : 0;
-      if (!aliveN && !revEligible && !(game.testMode && ps.length)) {
+      const empty = !aliveN && !revEligible && !(game.testMode && ps.length);
+      if (!empty) emptySince = 0;
+      else if (!emptySince) emptySince = now; // 순간적인 빈 목록에 속지 않게 2초 동안 계속 0명일 때만
+      if (empty && now - emptySince >= 2000) {
+        emptySince = 0;
         autoBusy = true;
         GB.ref('game').set(Object.assign(keepSetup(), { emptyEnd: GB.now() })).catch(() => {}).finally(() => { autoBusy = false; });
         return;
@@ -684,7 +689,7 @@
   function autoCommand(c) { // TV에서 보낸 명령 (시작 · 넘기기)
     if (!c || !c.at || c.at <= lastCmd) return;
     lastCmd = c.at;
-    if (!AUTO || !leaseOk || !GB.isAuto(game) || GB.now() - c.at > 10000) return;
+    if (!AUTO || !leaseOk || !gameLoaded || !playersLoaded || !GB.isAuto(game) || GB.now() - c.at > 10000) return;
     if (c.c === 'start' && (game.phase || 'lobby') === 'lobby' && GB.mainList.length && !autoBusy) {
       autoBusy = true; openQ(GB.mainList[0].id).catch((e) => console.warn(e)).finally(() => { autoBusy = false; });
     }
@@ -698,7 +703,7 @@
   function startSync() {
   if (AUTO) GB.ref('autoCmd').on('value', (s) => autoCommand(s.val()));
   GB.ref('game').on('value', (s) => {
-    game = s.val() || { phase: 'lobby' };
+    game = s.val() || { phase: 'lobby' }; gameLoaded = true;
     GB.applyPlaylist(game);
     // 처음 열었을 때 출제 목록이 없으면 기본 구성으로 만들어 둠
     if (!seeded && (!game.playlist || !game.setup) && (game.phase || 'lobby') === 'lobby') {
@@ -709,7 +714,7 @@
     seeded = true;
     watchAnswers(); renderMain(); renderStatus();
   });
-  GB.ref('players').on('value', (s) => { players = s.val() || {}; renderStatus(); renderPlayers(); renderMain(true); });
+  GB.ref('players').on('value', (s) => { players = s.val() || {}; playersLoaded = true; renderStatus(); renderPlayers(); renderMain(true); });
   GB.ref('online').on('value', (s) => { online = s.val() || {}; renderStatus(); renderPlayers(); });
   }
   startSync();

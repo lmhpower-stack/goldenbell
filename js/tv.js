@@ -450,7 +450,7 @@
           ${GB.finalQ ? seg('final', [['1', '마지막 문제 넣기'], ['0', '마지막 문제 빼기']], st.includeFinal ? 1 : 0) : ''}
           <p class="st-sum">총 <b>${ids.length}</b>문제 · 예상 약 ${GB.estimateMinutes(ids)}분 <button type="button" data-st="reroll">🔀 다시 뽑기</button></p></section>`}
         <section><h3>초기화</h3><div class="st-row"><button type="button" data-st="resetKeep">↺ 처음부터 (참가자 유지)</button><button type="button" class="danger" data-st="resetAll">🧹 모두 지우기</button></div>
-          <p class="st-help">리허설이 끝나면 🧹로 참가자까지 지우세요.</p></section>
+          <p class="st-help">리허설이 끝나면 🧹로 참가자까지 지우세요. (🧹는 테스트 모드도 꺼요)</p></section>
       </div></div>`;
   }
   const keepSetupTV = () => {
@@ -482,7 +482,7 @@
       }
       if (k === 'resetAll') {
         if (!confirm('⚠️ 참가자·답·진행 상태를 모두 지울까요? 참가자는 다시 입장해야 해요.')) return;
-        return GB.ref().set({ game: keepSetupTV() });
+        return GB.ref().set({ game: Object.assign(keepSetupTV(), { testMode: null }) }); // 모두 지우기 = 테스트 모드도 끔
       }
     } catch (e) { console.warn(e); }
   }
