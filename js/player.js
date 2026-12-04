@@ -220,7 +220,7 @@
       <h2>${esc(me.name)}님, 입장 완료!</h2>
       <p>${me.late ? '게임이 이미 진행 중이라 관전으로 함께해요' : '곧 시작해요. TV를 봐 주세요'}</p>
       <details class="p-rules" ${game.showRules ? 'open' : ''}><summary>📋 게임 규칙</summary>
-        <ol>${GB.rulesList().map((r) => `<li>${esc(r)}</li>`).join('')}</ol></details>
+        <ol>${GB.rulesList(game).map((r) => `<li>${esc(r)}</li>`).join('')}</ol></details>
       <p class="muted small">이 화면은 그대로 두셔도 돼요</p>
       ${game.phase === 'lobby' || !game.qid ? '<button class="link" id="rename">닉네임 바꾸기</button>' : ''}
     </div>`;

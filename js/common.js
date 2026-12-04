@@ -119,8 +119,9 @@
     const i = GB.mainList.indexOf(q);
     return i >= 0 ? 'Q' + (i + 1) + ' / ' + GB.mainList.length : '';
   };
-  GB.rulesList = () => (S.rules || []).map((r) => {
+  GB.rulesList = (g) => (S.rules || []).map((r) => {
     r = String(r).replace('{N}', S.revivalMaxAlive);
+    if (g && g.strict && /^주관식/.test(r)) r = '주관식은 정답 목록에 있는 표기만 정답이에요 (띄어쓰기·대소문자는 무시)';
     return Number(S.revivalMaxRevive) > 0 ? r.replace('{R}', S.revivalMaxRevive) : r.replace(' · 빨리 맞힌 {R}명 부활', ' · 맞히면 부활');
   });
   GB.isFinals = (aliveCount) => aliveCount > 1 && aliveCount <= S.showNamesAtOrBelow;
@@ -400,6 +401,7 @@
   GB.phoneGate = (role) => {
     if (!GB.S.phoneOnly || GB.isPhone()) return true;
     if (role === 'host' && /[?&]pc=1\b/.test(location.search)) return true; // 진행자 PC 점검용
+    if (role === 'player' && /[?&]guest=1\b/.test(location.search)) return true; // PC에서 참가자 화면 점검용
     const url = location.href.split('#')[0].replace(/[?&]pc=1\b/, '');
     const who = role === 'host' ? '진행폰' : '참가자 화면';
     document.body.innerHTML = `<div class="phone-gate"><div class="pg-icon">📱</div><h2>${who}은 폰에서만 열려요</h2>

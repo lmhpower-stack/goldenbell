@@ -278,3 +278,7 @@ body[data-rules="1"] #qr-overlay .qo-txt { font-size: 1.8vh; }
 .st-steps { margin-bottom: 1vh; gap: 2vw; }
 #tv-notice { position: fixed; left: 50%; top: 4vh; transform: translateX(-50%) translateY(-2vh); z-index: 95; font-size: 2.8vh; font-weight: 700; color: var(--ink, #1d1206); background: linear-gradient(180deg, #f8e4b0, #e2b964 40%, #c48f3c 75%, #9c6226); border-radius: 1.6vh; padding: 1.4vh 2.4vw; box-shadow: 0 16px 50px rgba(0, 0, 0, .6); opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; }
 #tv-notice.show { opacity: 1; transform: translateX(-50%); }
+.st-host { display: flex; gap: 1vw; align-items: center; }
+.st-qr { flex: 0 0 auto; width: 13vh; height: 13vh; background: #fff; border-radius: 1vh; padding: .6vh; }
+.st-qr svg { width: 100%; height: 100%; display: block; }
+.st-help b { color: #ffb3aa; }

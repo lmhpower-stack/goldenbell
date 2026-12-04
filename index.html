@@ -2,6 +2,14 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
+  <script>
+    // 주소 하나로: PC·노트북이면 TV 화면으로, 폰이면 그대로 참가자 화면 (?guest=1 이면 PC에서도 참가자 화면)
+    (function () {
+      var n = navigator, ua = n.userAgent || '';
+      var phone = (n.userAgentData && n.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile|Mobi|SamsungBrowser|KAKAOTALK|NAVER\(inapp/i.test(ua) || (/Macintosh/.test(ua) && n.maxTouchPoints > 1) || n.webdriver || /jsdom/i.test(ua);
+      if (!phone && !/[?&]guest=1\b/.test(location.search)) location.replace('tv.html');
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#120c07">
@@ -10,18 +18,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@600;800&display=swap">
-  <link rel="stylesheet" href="css/common.css?v=20261204b">
-  <link rel="stylesheet" href="css/player.css?v=20261204b">
-  <link rel="stylesheet" href="css/theme.css?v=20261204b">
+  <link rel="stylesheet" href="css/common.css?v=20261204c">
+  <link rel="stylesheet" href="css/player.css?v=20261204c">
+  <link rel="stylesheet" href="css/theme.css?v=20261204c">
 </head>
 <body class="page-player">
   <main id="app"></main>
-  <script src="js/vendor/qrcode.js?v=20261204b"></script>
+  <script src="js/vendor/qrcode.js?v=20261204c"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="data/questions.js?v=20261204b"></script>
-  <script src="js/firebase-config.js?v=20261204b"></script>
-  <script src="js/common.js?v=20261204b"></script>
-  <script src="js/player.js?v=20261204b"></script>
+  <script src="data/questions.js?v=20261204c"></script>
+  <script src="js/firebase-config.js?v=20261204c"></script>
+  <script src="js/common.js?v=20261204c"></script>
+  <script src="js/player.js?v=20261204c"></script>
 </body>
 </html>

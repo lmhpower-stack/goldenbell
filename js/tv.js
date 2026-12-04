@@ -50,7 +50,7 @@
 
   /* ---------- 화면 그리기 ---------- */
   function render() {
-    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '') + (game.phase === 'lobby' && GB.isAuto(game) ? ':auto' : '');
+    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '') + (game.phase === 'lobby' && GB.isAuto(game) ? ':auto' : '') + (game.phase === 'lobby' && game.strict ? ':strict' : '');
     if (key === renderedKey) { live(); return; }
     renderedKey = key; lastSec = null; barsReady = false; aliveHold = null; clearTimers();
     // 마감 화면에서는 생존자 목록을 마감 순간 값으로 고정 (공개 전에 결과가 먼저 비치지 않게)
@@ -117,7 +117,7 @@
     app.innerHTML = `
     <div class="tv-rules">
       <h1 class="rules-title">🔔 게임 규칙</h1>
-      <ol class="rules">${GB.rulesList().map((r, i) => `<li style="animation-delay:${0.3 + i * 0.35}s"><span>${i + 1}</span>${esc(r)}</li>`).join('')}</ol>
+      <ol class="rules">${GB.rulesList(game).map((r, i) => `<li style="animation-delay:${0.3 + i * 0.35}s"><span>${i + 1}</span>${esc(r)}</li>`).join('')}</ol>
       <p class="rules-foot">${total ? `오늘은 총 <b>${total}</b>문제 · ` : ''}마지막 1명에게 골든벨이 울립니다!</p>
     </div>`;
     GB.sound('ready');
@@ -426,6 +426,13 @@
     setEl.hidden = !open;
     if (open) renderSettings();
   }
+  let hostQRCache = '';
+  function hostQR() { // 진행폰 주소 QR (설정 창에서만 보임)
+    if (hostQRCache) return hostQRCache;
+    const url = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '') + 'host.html';
+    try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); hostQRCache = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { hostQRCache = `<small>${esc(url)}</small>`; }
+    return hostQRCache;
+  }
   function renderSettings() {
     if (!setEl || setEl.hidden) return;
     const idle = ['lobby', 'winner'].includes(game.phase || 'lobby'); // 게임 중에는 문제 구성은 못 바꿈
@@ -449,6 +456,8 @@
           ${seg('difficulty', Object.entries(GB.DIFF), st.difficulty)}
           ${GB.finalQ ? seg('final', [['1', '마지막 문제 넣기'], ['0', '마지막 문제 빼기']], st.includeFinal ? 1 : 0) : ''}
           <p class="st-sum">총 <b>${ids.length}</b>문제 · 예상 약 ${GB.estimateMinutes(ids)}분 <button type="button" data-st="reroll">🔀 다시 뽑기</button></p></section>`}
+        <section><h3>📱 진행폰 연결</h3><div class="st-host"><div class="st-qr">${hostQR()}</div>
+          <p class="st-help">진행자 폰으로 찍으면 진행폰 화면이 열려요. 자동 진행이면 진행폰 없이도 돼요. <b>참가자에게는 보여 주지 마세요.</b></p></div></section>
         <section><h3>초기화</h3><div class="st-row"><button type="button" data-st="resetKeep">↺ 처음부터 (참가자 유지)</button><button type="button" class="danger" data-st="resetAll">🧹 모두 지우기</button></div>
           <p class="st-help">리허설이 끝나면 🧹로 참가자까지 지우세요. (🧹는 테스트 모드도 꺼요)</p></section>
       </div></div>`;
