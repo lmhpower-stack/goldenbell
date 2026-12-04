@@ -373,7 +373,7 @@
     }
     await GB.ref().update(clr);
     const start = GB.now() + (Number(S.readySeconds) || 0) * 1000;
-    const upd = { phase: 'question', qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
+    const upd = { autoNote: null, phase: 'question', qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
     delete checks[q.id];
     const mi = GB.mainList.indexOf(q);
     if (mi >= 0) upd.mainIdx = Math.max(game.mainIdx || 0, mi + 1);
@@ -613,7 +613,7 @@
   /* ---------- 자동 진행 엔진 (AUTO 창에서만 동작) ---------- */
   const AT = Object.assign({ suspense: 1.5, showOX: 9, showText: 12, showRevival: 10, showSudden: 9 }, S.autoTiming || {});
   const DRV = Math.random().toString(36).slice(2);
-  let gameLoaded = false, playersLoaded = false, emptySince = 0; // 서버 데이터를 다 받기 전엔 아무 판단도 안 함
+  let gameLoaded = false, playersLoaded = false, emptySince = 0, suddenRetry = 0; // 서버 데이터를 다 받기 전엔 아무 판단도 안 함
   let leaseOk = false, autoBusy = false, waitKey = '', waitUntil = 0, pausedAt = 0, skipReq = false, lastCmd = 0;
   function renewLease() { // TV가 두 대 열려도 한 대만 진행하도록
     const ref = GB.ref('autoLease');
@@ -637,8 +637,15 @@
         await revealNumber();
         const g = (await GB.ref('game').get()).val() || {};
         if (g.phase === 'locked' && g.qid === q.id) { // 숫자 답이 하나도 없으면 다시 출제 (테스트 모드면 바로 끝)
-          if (game.testMode && aliveKeys().length) await ringBell(aliveKeys()[0]); else await openQ(q.id);
-        }
+          if (game.testMode && aliveKeys().length) { await ringBell(aliveKeys()[0]); return; }
+          suddenRetry = (suddenRetry || 0) + 1;
+          if (suddenRetry > 2) { // 두 번 다시 내도 아무도 안 내면 멈추고 진행자에게 맡김 (무한 반복 방지)
+            suddenRetry = 0;
+            await GB.ref('game').update({ autoPause: true, autoNote: '서든데스에 아무도 숫자를 안 냈어요 · P로 다시 내기 / S로 초기화' });
+            return;
+          }
+          await openQ(q.id);
+        } else suddenRetry = 0;
       } else await revealChoice();
       return;
     }

@@ -420,7 +420,7 @@
     if (!setEl) {
       setEl = document.createElement('div'); setEl.id = 'tv-settings'; setEl.hidden = true;
       document.body.appendChild(setEl);
-      setEl.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) settingAct(b.dataset.st, b.dataset.v); else if (e.target === setEl) toggleSettings(false); });
+      setEl.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b) { b.blur(); settingAct(b.dataset.st, b.dataset.v); } else if (e.target === setEl) toggleSettings(false); });
     }
     const open = force != null ? force : setEl.hidden;
     setEl.hidden = !open;
@@ -464,7 +464,10 @@
     const saveSetup = () => GB.ref('game').update({ setup: st, playlist: GB.buildPlaylist(st), extras: game.extras || GB.pickExtras() });
     try {
       if (k === 'close') return toggleSettings(false);
-      if (k === 'auto') return GB.ref('game').update({ auto: v === '1', autoNextAt: null, autoPause: null });
+      if (k === 'auto') {
+        if (v === '0' && GB.isAuto(game) && !confirm('수동 진행으로 바꿀까요?\n이제 진행폰(host.html)에서 직접 시작·공개·다음 문제를 눌러야 해요.\n진행폰이 없으면 게임이 멈춰요.')) return;
+        return GB.ref('game').update({ auto: v === '1', autoNextAt: null, autoPause: null });
+      }
       if (k === 'test') return GB.ref('game/testMode').set(v === '1' ? true : null);
       if (k === 'strict') return GB.ref('game/strict').set(v === '1' ? true : null);
       if (k === 'cheers') return GB.ref().update({ 'game/cheersOff': v === '1' ? null : true, cheers: null });
@@ -513,20 +516,26 @@
       if (k === 'start' && ph === 'lobby') { if (!Object.values(players).some((p) => p.alive)) { tvNotice('참여할 참가자가 없어요 · 폰으로 QR을 찍어 입장해 주세요'); return; } cmd('start'); }
       else if (k === 'start' && ph === 'reveal') cmd('skip');
       else if (k === 'rules' && ph === 'lobby') GB.ref('game/showRules').set(game.showRules ? null : true);
-      else if (k === 'pause' && (ph === 'reveal' || ph === 'locked')) GB.ref('game/autoPause').set(game.autoPause ? null : true);
+      else if (k === 'pause' && (ph === 'reveal' || ph === 'locked')) GB.ref('game').update({ autoPause: game.autoPause ? null : true, autoNote: null });
     };
     document.addEventListener('keydown', (e) => {
       if (ov && document.body.contains(ov)) { e.preventDefault(); ov.click(); return; } // 첫 키 = 소리 켜기 (리모컨·키보드)
-      const k = e.key;
-      if (setEl && !setEl.hidden && k !== 'Escape' && k !== 's' && k !== 'S' && k !== 'ㄴ') return; // 설정 창이 열려 있으면 다른 키는 무시
-      if (k === 'Enter' || k === ' ' || k === 'ArrowRight' || k === 'PageDown') { e.preventDefault(); act('start'); }
-      else if (k === 'p' || k === 'P' || k === 'ㅔ') act('pause');
-      else if (k === 'r' || k === 'R' || k === 'ㄱ') act('rules');
-      else if (k === 't' || k === 'T' || k === 'ㅅ') act('test');
-      else if (k === 's' || k === 'S' || k === 'ㄴ') act('settings');
-      else if (k === 'Escape' && setEl && !setEl.hidden) toggleSettings(false);
+      // 한/영 상태와 상관없이 '키 위치'로 인식 (한글 입력 중이면 e.key가 'Process'로 올 수 있음)
+      const c = e.code || '', k = e.key;
+      const is = (code, ...keys) => c === code || keys.includes(k);
+      if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return; // 꾹 누름·단축키(Ctrl+Shift+R 등)는 무시
+      const settingsOpen = setEl && !setEl.hidden;
+      if (settingsOpen && !is('Escape', 'Escape') && !is('KeyS', 's', 'S', 'ㄴ')) return; // 설정 창이 열려 있으면 다른 키는 무시
+      if (is('Enter', 'Enter') || is('NumpadEnter') || is('Space', ' ') || is('ArrowRight', 'ArrowRight') || is('PageDown', 'PageDown')) { e.preventDefault(); act('start'); }
+      else if (is('KeyP', 'p', 'P', 'ㅔ')) act('pause');
+      else if (is('KeyR', 'r', 'R', 'ㄱ')) act('rules');
+      else if (is('KeyT', 't', 'T', 'ㅅ')) act('test');
+      else if (is('KeyS', 's', 'S', 'ㄴ')) act('settings');
+      else if (is('Escape', 'Escape') && settingsOpen) toggleSettings(false);
     });
-    document.addEventListener('click', (e) => { const b = e.target.closest('[data-tv]'); if (b) act(b.dataset.tv); });
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-tv]'); if (b) { act(b.dataset.tv); b.blur(); } });
+    // 버튼을 누른 뒤 포커스가 남으면 Enter·Space가 그 버튼을 한 번 더 눌러 두 번 동작함 → 포커스를 남기지 않음
+    document.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
     // 공개 화면: 다음까지 남은 시간 / 일시정지 표시
     setInterval(() => {
       tchip.hidden = !game.testMode || game.phase === 'winner';
@@ -537,7 +546,7 @@
       const on = GB.isAuto(game) && (game.phase === 'reveal' || game.phase === 'locked');
       if (!on) { chip.hidden = true; return; }
       chip.hidden = false;
-      if (game.autoPause) { chip.className = 'paused'; chip.textContent = '⏸ 일시정지 · P로 계속'; return; }
+      if (game.autoPause) { chip.className = 'paused'; chip.textContent = game.autoNote ? '⏸ ' + game.autoNote : '⏸ 일시정지 · P로 계속'; return; }
       chip.className = '';
       const left = game.phase === 'reveal' && game.autoNextAt ? Math.max(0, Math.ceil((game.autoNextAt - GB.now()) / 1000)) : null;
       chip.textContent = left != null ? `🤖 다음까지 ${left}초 · Enter 넘기기 · P 멈춤` : '🤖 자동 진행 · P 멈춤';
