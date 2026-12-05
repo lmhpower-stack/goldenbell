@@ -35,14 +35,38 @@
   GB.TS = firebase.database.ServerValue.TIMESTAMP;
 
   // 모든 기기가 같은 시계를 쓰도록 서버 시간 차이를 보정
-  let offset = 0;
+  // Firebase가 접속할 때 한 번 계산하는 값(.info/serverTimeOffset)은 폰·PC에 따라 몇 초씩 틀릴 수 있어서
+  // 서버 시간을 직접 찍어 보고 왕복 시간이 가장 짧았던 측정값으로 다시 맞춤 (처음 3번 + 1분마다)
+  let offset = 0, calOffset = null;
   db.ref('.info/serverTimeOffset').on('value', (s) => { offset = s.val() || 0; });
-  GB.now = () => Date.now() + offset;
+  GB.now = () => Date.now() + (calOffset != null ? calOffset : offset);
+  const clockRef = GB.ref('clock/' + Math.random().toString(36).slice(2, 10));
+  const samples = []; // { off, rtt }
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  async function clockSample() {
+    try {
+      const t0 = Date.now();
+      await withTimeout(clockRef.set(GB.TS), 5000);
+      const t1 = Date.now();
+      const snap = await withTimeout(clockRef.get(), 5000);
+      const st = snap.val();
+      clockRef.remove().catch(() => {});
+      if (typeof st !== 'number' || t1 - t0 > 4000) return;
+      samples.push({ off: st - (t0 + t1) / 2, rtt: t1 - t0 });
+      if (samples.length > 6) samples.shift();
+      calOffset = samples.reduce((a, b) => (b.rtt < a.rtt ? b : a)).off;
+      GB.clockInfo = { calOffset, fbOffset: offset, rtt: Math.min(...samples.map((x) => x.rtt)) };
+    } catch (e) { /* 오프라인 등: Firebase 값 그대로 사용 */ }
+  }
+  async function calibrate(n) { for (let i = 0; i < n; i++) { await clockSample(); await new Promise((r) => setTimeout(r, 400)); } }
+  try { clockRef.onDisconnect().remove(); } catch (e) {}
+  calibrate(3); setInterval(() => calibrate(1), 60000);
 
   // 연결 상태 표시 (끊기면 화면 위에 띠가 뜸)
   let everConnected = false;
   db.ref('.info/connected').on('value', (s) => {
     const on = !!s.val();
+    if (on && everConnected) calibrate(2); // 다시 연결되면 시계 다시 맞춤
     if (on) everConnected = true;
     document.documentElement.classList.toggle('offline', !on && everConnected);
   });
