@@ -268,9 +268,10 @@
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(k)}">🔔 골든벨 울리기 — ${esc(nameOf(k))}</button>`);
     }
     const ended = (solo && q.round !== 'sudden') || !!r.toSudden || !!r.failed; // 게임 끝 / 전원 오답 = 바로 서든데스 / 최후의 1인 실패
-    const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && bigGame() && q.round !== 'sudden';
+    const beforeFinal = !n || n.round === 'final'; // 마지막 문제 바로 앞(또는 남은 문제 없음)에는 패자부활 안 함
+    const canRev = !ended && !beforeFinal && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && bigGame() && q.round !== 'sudden';
     // 진행폰(수동)은 조건과 상관없이 진행자가 원하면 열 수 있음 (조건이 맞으면 강조) · 자동 진행은 조건대로
-    const canRevAny = !AUTO && !r.toSudden && !r.failed && GB.revivalQ && !game.revivalUsed && dead > 0 && q.round !== 'sudden' && q.round !== 'revival';
+    const canRevAny = !AUTO && !beforeFinal && !r.toSudden && !r.failed && GB.revivalQ && !game.revivalUsed && dead > 0 && q.round !== 'sudden' && q.round !== 'revival';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
     else if (canRevAny) btns.push(`<button class="btn btn-ghost big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 지금 패자부활전 열기 (선택 · 탈락자 ${dead}명)</button>`);
     if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 && !allMode ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ ${after === 1 && allMode ? '최후의 1인 도전 · ' : ''}다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
@@ -708,7 +709,7 @@
       if (r.toSudden && GB.suddenQ && alive.length > 1) return openQ(GB.suddenQ.id); // 전원 오답 → 바로 서든데스
       if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤 (탈락만 있으면 테스트 모드가 되살림)
       if (!alive.length && !game.testMode) return;
-      if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && bigGame() && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
+      if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && bigGame() && n && n.round !== 'final' && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
       if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
       if (GB.suddenQ) return openQ(GB.suddenQ.id);
     }
