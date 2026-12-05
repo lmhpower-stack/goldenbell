@@ -443,7 +443,7 @@
     upd['game/undo'] = { qid: q.id, prev: Object.keys(prev).length ? prev : null };
     upd['game/phase'] = 'reveal';
     upd['game/reveal'] = Object.assign({
-      qid: q.id, round: q.round, correct: GB.answerText(q), note: q.note || '',
+      qid: q.id, round: q.round, correct: GB.answerText(q), note: q.note || '', accepts: q.type === 'text' ? GB.acceptShow(q) : null,
       eligible: elig.length, before, after, eliminated, revived, allWrong, toSudden: toSudden || null, failed,
       names: after <= S.showNamesAtOrBelow ? aliveAfter.map((k) => ps[k].name) : null, test: game.testMode || null
     }, extra || {});

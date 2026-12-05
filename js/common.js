@@ -255,6 +255,26 @@
     return clusters.sort((x, y) => y.count - x.count);
   };
   // strict(엄격 모드) = 정답 목록(accept)에 있는 표기만 인정, 핵심 단어(contains) 규칙은 끔
+  // 주관식에서 정답으로 인정하는 말 (화면 표시용: 한글 위주로 최대 5개)
+  GB.acceptShow = (q) => {
+    if (!q || q.type !== 'text') return [];
+    const all = [q.answer, ...(q.accept || [])].map(String);
+    const seen = new Set(), out = [];
+    all.forEach((a) => { const k = GB.normalize(a); if (!seen.has(k) && /[가-힣]/.test(a)) { seen.add(k); out.push(a); } });
+    return out.slice(0, 5);
+  };
+  // 내 주관식 답이 왜 틀렸는지 한 줄
+  GB.wrongWhy = (q, v, strict) => {
+    if (!q || q.type !== 'text' || v == null || v === '') return '';
+    const acc = GB.acceptShow(q).join(' · ');
+    const k = GB.normalize(v);
+    if (GB.matchesAccept(q, k, strict)) return '진행자 판정으로 오답 처리됐어요 · 억울하면 이의신청!';
+    const near = (q.accept || [q.answer]).map(GB.normalize).some((a) => a && (a.includes(k) || k.includes(a)));
+    if (strict && near) return `엄격 모드라 정답 표기(${acc})와 똑같이 써야 정답이에요`;
+    const last = String(v).trim().slice(-1), code = last.charCodeAt(0) - 0xac00;
+    const josa = code >= 0 && code <= 11171 ? (code % 28 ? '은' : '는') : '은(는)';
+    return `‘${v}’${josa} 정답 목록에 없어요 · 인정한 답: ${acc}`;
+  };
   GB.matchesAccept = (q, key, strict) => {
     const acc = (q.accept || [q.answer]).map(GB.normalize);
     if (acc.includes(key)) return true;

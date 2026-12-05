@@ -111,3 +111,5 @@ body.cheer-on #app { padding-bottom: calc(env(safe-area-inset-bottom) + 76px); }
 .msg-cancel { margin-top: 8px; font-size: 14px; color: var(--muted); text-decoration: underline; }
 
 .res-note{margin:.6em auto 0;max-width:30em;padding:.6em .9em;border-radius:12px;background:rgba(212,175,55,.10);border:1px solid rgba(212,175,55,.28);font-size:.92rem;line-height:1.45;text-align:left}
+
+.res-why{margin:.5em auto 0;max-width:30em;font-size:.88rem;line-height:1.45;color:#f3b3a6}

@@ -188,6 +188,7 @@
       <div class="qtext small ${GB.lenClass(q.q)}">${esc(q.q)}</div>
       ${GB.isChoice(q) ? optsHtml(q) : ''}
       <div class="answer-card"><span class="lbl">정답</span><span class="ans">${esc(r.correct || GB.answerText(q))}</span></div>
+      ${r.accepts && r.accepts.length > 1 ? `<div class="note accepts">✅ 정답 인정: ${r.accepts.map(esc).join(' · ')}${game.strict ? ' (엄격 모드)' : ' · 띄어쓰기 상관없음'}</div>` : ''}
       ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
       <div class="result-panel">
         ${isNum ? '<div class="sd-result"></div>' : `

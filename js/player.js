@@ -329,6 +329,7 @@
       <div class="res-answer"><small>정답</small><b>${esc(r.correct || GB.answerText(q))}</b></div>
       ${r.note ? `<p class="res-note">💡 ${esc(r.note)}</p>` : ''}
       ${myAns && res !== 'spect' ? `<p class="muted">내 답: ${esc(myAns.v)}${GB.validAnswer(game, myAns) == null ? ' (마감 뒤 도착 · 무효)' : ''}</p>` : ''}
+      ${myAns && ['out', 'tosudden', 'failed'].includes(res) && GB.validAnswer(game, myAns) != null && GB.wrongWhy(q, myAns.v, !!game.strict) ? `<p class="res-why">❌ ${esc(GB.wrongWhy(q, myAns.v, !!game.strict))}</p>` : ''}
       ${V[3] ? `<p>${esc(V[3])}</p>` : ''}
       ${appealHtml(q, res)}
     </div>`;
