@@ -627,8 +627,25 @@
     `<option value="${q.id}">${esc((q.round === 'ox' ? 'OX' : q.round === 'text' ? '주관식' : GB.roundLabel(q)) + (q.level ? '·' + GB.LEVEL[GB.levelOf(q)] : '') + ' | ' + q.q.slice(0, 24))}</option>`).join('');
   $('#time-hint').textContent = `기본: OX ${S.timeOX}초 · 주관식 ${S.timeText}초 · 서든데스 ${S.timeNumber}초`;
 
+  // 모두 답을 내면 3초 뒤로 마감을 당김 (그 3초 동안은 답을 바꿀 수 있음)
+  function earlyClose() {
+    if (game.phase !== 'question' || !game.deadline || game.earlyAt === game.seq) return;
+    if (AUTO && !(GB.isAuto(game) && leaseOk)) return; // TV 안 자동 창은 자동 진행일 때만
+    const q = curQ(); if (!q) return;
+    const now = GB.now(); if (now < (game.startAt || 0)) return;
+    const elig = eligKeys(q); if (!elig.length || answeredCount(q) < elig.length) return;
+    const newDl = now + 3000; if (game.deadline - newDl < 1000) return;
+    const seq = game.seq;
+    GB.ref('game').transaction((g) => {
+      if (!g || g.phase !== 'question' || g.seq !== seq || g.earlyAt === seq) return;
+      if (g.deadline > newDl) { g.deadline = newDl; g.earlyAt = seq; }
+      return g;
+    }).catch(() => {});
+  }
+
   /* 카운트다운 표시 + 자동 마감 */
   setInterval(() => {
+    earlyClose();
     GB.lockIfDue(game);
     const el = $('#h-sec');
     if (el && game.phase === 'question') {

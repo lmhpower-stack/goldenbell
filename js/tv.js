@@ -10,6 +10,7 @@
   const RING = 2 * Math.PI * 52;
 
   let game = { phase: 'lobby' }, players = {}, answers = {};
+  let earlyShown = null;
   let frozenAlive = null, lastNote = null, ansQ = null, ansRef = null, renderedKey = '', lastSec = null, timers = [], barsReady = false, lastBeat = 0, finalsPlayed = false, aliveHold = null;
 
   /* 첫 터치: 소리 켜기 + 전체화면 + 화면 꺼짐 방지 */
@@ -341,11 +342,13 @@
       // 결승 연출 (생존자 수가 들어오는 대로 갱신)
       const stage = $('.phase-question', app);
       if (stage) {
-        const fin = GB.isFinals(al.length) && q.round !== 'revival';
+        // 처음부터 2~3명이면(소규모·테스트) 결승 연출 안 함 — 탈락자가 나와서 2~3명이 됐을 때만
+        const total = Object.values(players).filter((p) => !p.late).length;
+        const fin = GB.isFinals(al.length) && al.length < total && q.round !== 'revival';
         stage.classList.toggle('finals', fin);
         const fb = $('.finals-banner', stage);
-        if (fb) fb.textContent = fin ? `🔥 결승전 · ${al.length}명 생존` : '';
-        const rs = $('.ready small', stage); if (rs) rs.textContent = fin ? '결승 문제' : '준비';
+        if (fb) fb.textContent = fin ? `🔥 최후의 ${al.length}인` : '';
+        const rs = $('.ready small', stage); if (rs) rs.textContent = q.round === 'final' ? '마지막 문제' : '준비';
         if (fin && finalsPlayed !== game.seq) { finalsPlayed = game.seq; GB.sound('finals'); }
       }
       const box = $('.survivor-names', app);
@@ -642,6 +645,12 @@
   autoInit();
   GB.ref('game').on('value', (s) => {
     game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings(); watchTvAppeals();
+    if (game.phase === 'question' && game.earlyAt === game.seq && earlyShown !== game.seq) { // 모두 답함 → 마감 당김 안내
+      earlyShown = game.seq;
+      $$('.tv-toast', app).forEach((e) => e.remove());
+      const t = document.createElement('div'); t.className = 'tv-toast'; t.textContent = '✅ 모두 답했어요 · 3초 뒤 마감!';
+      app.appendChild(t); setTimeout(() => t.remove(), 3200);
+    }
     if ((game.phase === 'question' || game.phase === 'locked') && msgBox) msgBox.innerHTML = ''; // 문제가 시작되면 남은 응원글은 바로 지움
     if (game.phase === 'lobby' && game.emptyEnd && GB.now() - game.emptyEnd < 8000 && window.__tvNotice) window.__tvNotice('참여할 참가자가 없어 대기 화면으로 돌아왔어요 · 폰으로 입장해 주세요');
     // 이의신청 인정 알림 (이름 없이)
