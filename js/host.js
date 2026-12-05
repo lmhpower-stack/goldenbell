@@ -188,6 +188,8 @@
     if (q.round !== 'revival' || !cap || correct.length <= cap) return correct;
     return correct.slice().sort((a, b) => ((as[a] && as[a].at) || Infinity) - ((as[b] && as[b].at) || Infinity)).slice(0, cap);
   }
+  // 처음 참가자가 '생존 N명 이하' 기준보다 많을 때만 패자부활전 (3명 테스트에서 1명 탈락하자마자 열리지 않게)
+  const bigGame = () => Object.values(players).filter((p) => !p.late).length > (Number(S.revivalMaxAlive) || 0);
   const revMsg = (n) => { const cap = Number(S.revivalMaxRevive) || 0; return cap && n > cap ? `정답자 ${n}명 중 빨리 낸 ${cap}명이 부활해요` : `정답자 ${n}명이 부활해요`; };
 
   /* 주관식: 비슷한 답끼리 묶어서 보여 주고 체크 */
@@ -266,7 +268,7 @@
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(k)}">🔔 골든벨 울리기 — ${esc(nameOf(k))}</button>`);
     }
     const ended = (solo && q.round !== 'sudden') || !!r.toSudden || !!r.failed; // 게임 끝 / 전원 오답 = 바로 서든데스 / 최후의 1인 실패
-    const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && q.round !== 'sudden';
+    const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && bigGame() && q.round !== 'sudden';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
     if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 && !allMode ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ ${after === 1 && allMode ? '최후의 1인 도전 · ' : ''}다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
     if ((r.toSudden || !n) && (after > 1 || game.testMode) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
@@ -277,7 +279,7 @@
     if (game.testMode) sum += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     return `<div class="card">${qHead(q, '공개됨')}
       <p class="sumline">${sum} · 지금 생존 <b>${after}</b>명</p>
-      ${!GB.revivalQ || game.revivalUsed ? '' : `<p class="muted">패자부활: 생존 ${S.revivalMaxAlive}명 이하 + 탈락자가 있을 때 버튼이 나와요 ${canRev ? '✅' : `(지금 생존 ${after}명 · 탈락자 ${dead}명)`}</p>`}
+      ${!GB.revivalQ || game.revivalUsed ? '' : `<p class="muted">패자부활: 참가자가 ${S.revivalMaxAlive}명보다 많은 판에서 생존 ${S.revivalMaxAlive}명 이하 + 탈락자가 있을 때 버튼이 나와요 ${canRev ? '✅' : `(지금 생존 ${after}명 · 탈락자 ${dead}명)`}</p>`}
       ${appealsHtml(q)}
       <div class="btns">${btns.join('') || '<p>남은 문제가 없어요. 아래 도구에서 문제를 고르세요.</p>'}</div>
       ${game.undo && game.undo.qid === q.id ? '<button class="btn btn-ghost undo" data-act="undo">↩️ 판정 되돌리기 (채점 화면으로)</button>' : ''}</div>`;
@@ -703,7 +705,7 @@
       if (r.toSudden && GB.suddenQ && alive.length > 1) return openQ(GB.suddenQ.id); // 전원 오답 → 바로 서든데스
       if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤 (탈락만 있으면 테스트 모드가 되살림)
       if (!alive.length && !game.testMode) return;
-      if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
+      if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && bigGame() && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
       if (n && (!q || q.round !== 'sudden')) return openQ(n.id);
       if (GB.suddenQ) return openQ(GB.suddenQ.id);
     }

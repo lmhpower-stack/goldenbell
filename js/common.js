@@ -147,7 +147,9 @@
   const pickOne = (pool, avoid) => { const c = pool.filter((q) => q.id !== avoid); const p = c.length ? c : pool; return p.length ? p[Math.floor(Math.random() * p.length)].id : null; };
   // 지금까지 실제로 연 문제 목록 (문제를 열 때마다 game.used에 추가 → 다음 판에서 피함)
   GB.nextUsed = (game) => ((game && game.used) || []).slice(-200);
-  GB.pickExtras = (prev) => ({ rev: pickOne(GB.revivalPool, prev && prev.rev), sd: pickOne(GB.suddenPool, prev && prev.sd) });
+  // 패자부활·서든데스도 이미 나온 문제는 피해서 고름 (다 나왔으면 직전 것만 피함)
+  const pickFresh = (pool, prev) => { const used = new Set(GB.usedIds || []); const f = pool.filter((q) => !used.has(q.id)); return pickOne(f.length ? f : pool, prev); };
+  GB.pickExtras = (prev) => ({ rev: pickFresh(GB.revivalPool, prev && prev.rev), sd: pickFresh(GB.suddenPool, prev && prev.sd) });
   GB.isChoice = (q) => !!q && (q.type === 'ox' || q.type === 'choice');
   GB.options = (q) => (q.type === 'ox' ? ['O', 'X'] : q.options || []);
   GB.duration = (q) => Number(q.time) ||
