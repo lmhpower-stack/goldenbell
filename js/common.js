@@ -104,16 +104,20 @@
     GB.mainList.length = 0;
     list.forEach((q) => GB.mainList.push(q));
     GB.cat = (game && game.setup && game.setup.cat) || 'drink';
+    GB.usedIds = (game && game.used) || [];
     const ex = (game && game.extras) || {};
     const okEx = (id, pool) => pool.find((q) => q.id === id) || null; // 종류가 바뀌면 그 종류의 문제로
     GB.revivalQ = okEx(ex.rev, GB.revivalPool) || GB.revivalPool[0] || null;
     GB.suddenQ = okEx(ex.sd, GB.suddenPool) || GB.suddenPool[0] || null;
   };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  function pick(pool, n, diff) {
+  function pick(pool, n, diff, avoid) {
     n = Math.max(0, Math.min(Number(n) || 0, pool.length));
     const by = { 1: [], 2: [], 3: [] };
-    shuffle(pool).forEach((q) => by[GB.levelOf(q)].push(q));
+    const used = new Set(avoid || []);
+    // 이전 판에 나온 문제는 같은 난이도 안에서 맨 뒤로 → 안 나온 문제가 다 떨어졌을 때만 다시 나옴
+    const sh = shuffle(pool);
+    [...sh.filter((q) => !used.has(q.id)), ...sh.filter((q) => used.has(q.id))].forEach((q) => by[GB.levelOf(q)].push(q));
     const out = [];
     if (diff === 'rise') { // 쉬움·보통·어려움을 고르게 섞고 쉬운 것부터
       const a = Math.ceil(n / 3), b = Math.ceil((n - a) / 2), c = n - a - b;
@@ -126,9 +130,11 @@
     }
     return out.sort((x, y) => GB.levelOf(x) - GB.levelOf(y));
   }
-  GB.buildPlaylist = (setup) => {
+  GB.usedIds = [];
+  GB.buildPlaylist = (setup, avoid) => {
     GB.cat = setup.cat || 'drink';
-    const ids = [...pick(GB.bankOX, setup.ox, setup.difficulty), ...pick(GB.bankText, setup.text, setup.difficulty)].map((q) => q.id);
+    const av = avoid || GB.usedIds;
+    const ids = [...pick(GB.bankOX, setup.ox, setup.difficulty, av), ...pick(GB.bankText, setup.text, setup.difficulty, av)].map((q) => q.id);
     if (setup.includeFinal && GB.finalQ) ids.push(GB.finalQ.id);
     return ids;
   };
@@ -139,6 +145,8 @@
   GB.revivalQ = GB.revivalPool[0] || null;
   GB.suddenQ = GB.suddenPool[0] || null;
   const pickOne = (pool, avoid) => { const c = pool.filter((q) => q.id !== avoid); const p = c.length ? c : pool; return p.length ? p[Math.floor(Math.random() * p.length)].id : null; };
+  // 지금까지 실제로 연 문제 목록 (문제를 열 때마다 game.used에 추가 → 다음 판에서 피함)
+  GB.nextUsed = (game) => ((game && game.used) || []).slice(-200);
   GB.pickExtras = (prev) => ({ rev: pickOne(GB.revivalPool, prev && prev.rev), sd: pickOne(GB.suddenPool, prev && prev.sd) });
   GB.isChoice = (q) => !!q && (q.type === 'ox' || q.type === 'choice');
   GB.options = (q) => (q.type === 'ox' ? ['O', 'X'] : q.options || []);

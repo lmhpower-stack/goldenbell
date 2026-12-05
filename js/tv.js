@@ -482,7 +482,8 @@
   }
   const keepSetupTV = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
+    const used = GB.nextUsed(game);
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, used, playlist: GB.buildPlaylist(setup, used), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
   };
   async function settingAct(k, v) {
     const idle = ['lobby', 'winner'].includes(game.phase || 'lobby');

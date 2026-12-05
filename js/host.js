@@ -393,7 +393,7 @@
     }
     await GB.ref().update(clr);
     const start = GB.now() + (Number(S.readySeconds) || 0) * 1000;
-    const upd = { autoNote: null, phase: 'question', gbFail: q.round === 'sudden' ? (game.gbFail || null) : null, qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
+    const upd = { used: Array.from(new Set([...(game.used || []), q.id])).slice(-200), autoNote: null, phase: 'question', gbFail: q.round === 'sudden' ? (game.gbFail || null) : null, qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
     delete checks[q.id];
     const mi = GB.mainList.indexOf(q);
     if (mi >= 0) upd.mainIdx = Math.max(game.mainIdx || 0, mi + 1);
@@ -551,7 +551,8 @@
   // 초기화할 때 같은 조건으로 문제를 새로 뽑음 (리허설에서 본 문제가 본게임에 그대로 나오지 않게)
   const keepSetup = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
+    const used = GB.nextUsed(game);
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, used, playlist: GB.buildPlaylist(setup, used), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
   };
 
   async function resetKeep() {
