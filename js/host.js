@@ -269,7 +269,10 @@
     }
     const ended = (solo && q.round !== 'sudden') || !!r.toSudden || !!r.failed; // 게임 끝 / 전원 오답 = 바로 서든데스 / 최후의 1인 실패
     const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && bigGame() && q.round !== 'sudden';
+    // 진행폰(수동)은 조건과 상관없이 진행자가 원하면 열 수 있음 (조건이 맞으면 강조) · 자동 진행은 조건대로
+    const canRevAny = !AUTO && !r.toSudden && !r.failed && GB.revivalQ && !game.revivalUsed && dead > 0 && q.round !== 'sudden' && q.round !== 'revival';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
+    else if (canRevAny) btns.push(`<button class="btn btn-ghost big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 지금 패자부활전 열기 (선택 · 탈락자 ${dead}명)</button>`);
     if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 && !allMode ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ ${after === 1 && allMode ? '최후의 1인 도전 · ' : ''}다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
     if ((r.toSudden || !n) && (after > 1 || game.testMode) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
     let sum = '';
@@ -279,7 +282,7 @@
     if (game.testMode) sum += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     return `<div class="card">${qHead(q, '공개됨')}
       <p class="sumline">${sum} · 지금 생존 <b>${after}</b>명</p>
-      ${!GB.revivalQ || game.revivalUsed ? '' : `<p class="muted">패자부활: 참가자가 ${S.revivalMaxAlive}명보다 많은 판에서 생존 ${S.revivalMaxAlive}명 이하 + 탈락자가 있을 때 버튼이 나와요 ${canRev ? '✅' : `(지금 생존 ${after}명 · 탈락자 ${dead}명)`}</p>`}
+      ${!GB.revivalQ || game.revivalUsed ? '' : `<p class="muted">패자부활(한 판에 한 번): 생존 ${S.revivalMaxAlive}명 이하가 되면 추천 ${canRev ? '✅ 지금 추천' : `(지금 생존 ${after}명 · 탈락자 ${dead}명)`} · 진행자가 원하면 언제든 열 수 있어요</p>`}
       ${appealsHtml(q)}
       <div class="btns">${btns.join('') || '<p>남은 문제가 없어요. 아래 도구에서 문제를 고르세요.</p>'}</div>
       ${game.undo && game.undo.qid === q.id ? '<button class="btn btn-ghost undo" data-act="undo">↩️ 판정 되돌리기 (채점 화면으로)</button>' : ''}</div>`;
