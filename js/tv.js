@@ -260,7 +260,7 @@
     if (r.list && r.list.length) {
       box.innerHTML = r.list.map((x, i) => `
         <div class="sd-row ${i === 0 ? 'win' : ''}" style="animation-delay:${(r.list.length - 1 - i) * 0.6}s">
-          <span class="rank">${i + 1}</span><span class="nm">${x.name ? esc(x.name) : '<span class="anon">결승 진출자</span>'}</span>
+          <span class="rank">${i + 1}</span><span class="nm">${x.name ? esc(x.name) : '<span class="anon">도전자</span>'}</span>
           <span class="val">${esc(x.v)}</span><span class="diff">차이 ${esc(x.diff)}</span></div>`).join('');
     } else if (r.winnerName) {
       box.innerHTML = `<div class="sd-row win"><span class="rank">1</span><span class="nm">${esc(r.winnerName)}</span>
