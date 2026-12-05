@@ -55,9 +55,17 @@
   /* ---------- 문제 도우미 ---------- */
   const QS = (GB.questions = QUIZ.questions || []);
   GB.qById = (id) => QS.find((q) => q.id === id) || null;
-  GB.bankOX = QS.filter((q) => q.round === 'ox');
-  GB.bankText = QS.filter((q) => q.round === 'text');
-  GB.finalQ = QS.find((q) => q.round === 'final') || null;
+  // 문제 종류: drink 주류 상식(cat 없음) · gen 일반 상식(cat: 'gen') · mix 섞기 — game.setup.cat
+  GB.CATS = { drink: '🥃 주류 상식', gen: '📚 일반 상식', mix: '🔀 섞기' };
+  GB.cat = 'drink';
+  const inCat = (q, c) => c === 'mix' || (c === 'gen' ? q.cat === 'gen' : q.cat !== 'gen');
+  const byRound = (r) => QS.filter((q) => q.round === r);
+  const catGet = (name, fn) => Object.defineProperty(GB, name, { get: fn, configurable: true });
+  catGet('bankOX', () => byRound('ox').filter((q) => inCat(q, GB.cat)));
+  catGet('bankText', () => byRound('text').filter((q) => inCat(q, GB.cat)));
+  catGet('finalQ', () => byRound('final').find((q) => inCat(q, GB.cat === 'mix' ? 'drink' : GB.cat)) || null);
+  catGet('revivalPool', () => byRound('revival').filter((q) => inCat(q, GB.cat)));
+  catGet('suddenPool', () => byRound('sudden').filter((q) => inCat(q, GB.cat)));
   GB.levelOf = (q) => Number(q.level) || 2;
   GB.LEVEL = { 1: '쉬움', 2: '보통', 3: '어려움' };
   GB.DIFF = { easy: '쉬움 위주', normal: '보통 위주', hard: '어려움 위주', rise: '점점 어렵게' };
@@ -71,9 +79,11 @@
     const list = GB.playlistIds(game).map(GB.qById).filter(Boolean);
     GB.mainList.length = 0;
     list.forEach((q) => GB.mainList.push(q));
+    GB.cat = (game && game.setup && game.setup.cat) || 'drink';
     const ex = (game && game.extras) || {};
-    GB.revivalQ = GB.qById(ex.rev) || GB.revivalPool[0] || null;
-    GB.suddenQ = GB.qById(ex.sd) || GB.suddenPool[0] || null;
+    const okEx = (id, pool) => pool.find((q) => q.id === id) || null; // 종류가 바뀌면 그 종류의 문제로
+    GB.revivalQ = okEx(ex.rev, GB.revivalPool) || GB.revivalPool[0] || null;
+    GB.suddenQ = okEx(ex.sd, GB.suddenPool) || GB.suddenPool[0] || null;
   };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   function pick(pool, n, diff) {
@@ -93,6 +103,7 @@
     return out.sort((x, y) => GB.levelOf(x) - GB.levelOf(y));
   }
   GB.buildPlaylist = (setup) => {
+    GB.cat = setup.cat || 'drink';
     const ids = [...pick(GB.bankOX, setup.ox, setup.difficulty), ...pick(GB.bankText, setup.text, setup.difficulty)].map((q) => q.id);
     if (setup.includeFinal && GB.finalQ) ids.push(GB.finalQ.id);
     return ids;
@@ -101,8 +112,6 @@
   GB.estimateMinutes = (ids) => Math.round((ids || []).map(GB.qById).filter(Boolean).reduce((s, q) =>
     s + (Number(S.readySeconds) || 0) + GB.duration(q) + (GB.isChoice(q) ? 35 : 60), 0) / 60);
   // 패자부활·서든데스 문제는 판마다 하나씩 무작위 (리허설과 본게임이 겹치지 않게)
-  GB.revivalPool = QS.filter((q) => q.round === 'revival');
-  GB.suddenPool = QS.filter((q) => q.round === 'sudden');
   GB.revivalQ = GB.revivalPool[0] || null;
   GB.suddenQ = GB.suddenPool[0] || null;
   const pickOne = (pool, avoid) => { const c = pool.filter((q) => q.id !== avoid); const p = c.length ? c : pool; return p.length ? p[Math.floor(Math.random() * p.length)].id : null; };
@@ -121,6 +130,8 @@
   };
   GB.rulesList = (g) => (S.rules || []).map((r) => {
     r = String(r).replace('{N}', S.revivalMaxAlive);
+    if (g && g.endAll && /^1명만 남으면/.test(r)) r = '1명이 남아도 계속! 마지막 문제까지 다 맞혀야 골든벨 · 틀리면 ‘최후의 1인’ · 끝까지 여럿이면 숫자 서든데스';
+    if (/^생존자가 모두 틀리면/.test(r)) r = '생존자가 모두 틀리면 아쉽게도 골든벨 실패! → 그 사람들끼리 최후의 1인을 가리는 서든데스';
     if (g && g.strict && /^주관식/.test(r)) r = '주관식은 정답 목록에 있는 표기만 정답이에요 (띄어쓰기·대소문자는 무시)';
     return Number(S.revivalMaxRevive) > 0 ? r.replace('{R}', S.revivalMaxRevive) : r.replace(' · 빨리 맞힌 {R}명 부활', ' · 맞히면 부활');
   });

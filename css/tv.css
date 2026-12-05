@@ -285,3 +285,11 @@ body[data-rules="1"] #qr-overlay .qo-txt { font-size: 1.8vh; }
 .tv-msg .msg-name { color: var(--gold2); margin-right: .6vw; }
 .st-label { margin: .2vh 0 .4vh; font-size: 1.7vh; }
 .st-grid section { padding: 1.2vh 1.1vw; }
+
+/* 자동 진행 이의신청 (TV) */
+#tv-appeals{position:fixed;right:2vw;top:12vh;z-index:60;width:min(36vw,560px);padding:1.2vw 1.4vw;border-radius:18px;background:rgba(20,14,8,.94);border:2px solid rgba(212,175,55,.7);box-shadow:0 12px 40px rgba(0,0,0,.6);color:#f5e9d0;font-size:clamp(14px,1.25vw,22px)}
+#tv-appeals h3{margin:0 0 .6em;font-size:1.25em}#tv-appeals h3 small{font-weight:400;opacity:.8;margin-left:.6em;font-size:.75em}
+#tv-appeals .tap{display:flex;align-items:center;gap:.5em;margin:.45em 0}#tv-appeals .tap span{flex:1;min-width:0;overflow-wrap:anywhere}
+#tv-appeals button{font:inherit;padding:.35em .8em;border-radius:10px;border:1px solid rgba(212,175,55,.6);background:rgba(212,175,55,.15);color:inherit;cursor:pointer}
+#tv-appeals button[data-ap=apNo]{background:transparent;opacity:.85}#tv-appeals button:disabled{opacity:.4}
+#tv-appeals p{margin:.6em 0 0;font-size:.75em;opacity:.7}

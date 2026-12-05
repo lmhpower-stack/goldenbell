@@ -301,7 +301,8 @@
     if (q.round === 'revival') return (!me.alive && myAns) ? (myAns.v === q.answer ? 'revslow' : 'revfail') : 'spect';
     if (!me.alive) return 'spect';
     if (q.round === 'sudden') return r.winnerPid === pid ? 'win' : 'ok';
-    return r.allWrong ? 'saved' : 'ok';
+    if (r.failed) return r.failed === pid ? 'failed' : 'spect';
+    return r.toSudden ? 'tosudden' : r.allWrong ? 'saved' : 'ok';
   }
 
   function viewReveal(q) {
@@ -309,6 +310,8 @@
     const res = resultOf(q);
     const V = {
       ok: ['✅', '정답! 생존', 'good', r.test ? '🧪 테스트 모드라서 끝까지 진행합니다' : '다음 문제도 화이팅'],
+      failed: ['💧', '아쉽게 골든벨 실패', 'bad', '그래도 오늘의 최후의 1인이에요!'],
+      tosudden: ['😢', '아쉽게도 골든벨 실패!', 'gold', '방금 남아 있던 사람끼리 서든데스로 최후의 1인을 가려요'],
       win: ['🏆', '가장 가까웠어요!', 'gold', '곧 우승자 발표!'],
       saved: ['😮', r.eligible === 1 ? '마지막 생존자!' : '전원 오답이라 모두 생존!', 'good', '운이 좋았어요'],
       out: ['💧', '아쉽게 탈락', 'bad', r.test ? '🧪 테스트 모드라 다음 문제에 다시 참여해요' : (GB.revivalQ && !game.revivalUsed) ? '관전 모드로 바뀌어요 · 패자부활 기회가 올 수 있어요!' : '관전 모드로 함께 즐겨요'],
@@ -324,6 +327,7 @@
       <div class="res-emoji">${V[0]}</div>
       <h2 class="res-title">${V[1]}</h2>
       <div class="res-answer"><small>정답</small><b>${esc(r.correct || GB.answerText(q))}</b></div>
+      ${r.note ? `<p class="res-note">💡 ${esc(r.note)}</p>` : ''}
       ${myAns && res !== 'spect' ? `<p class="muted">내 답: ${esc(myAns.v)}${GB.validAnswer(game, myAns) == null ? ' (마감 뒤 도착 · 무효)' : ''}</p>` : ''}
       ${V[3] ? `<p>${esc(V[3])}</p>` : ''}
       ${appealHtml(q, res)}
@@ -340,7 +344,7 @@
   }
 
   /* ---------- 이의신청 ---------- */
-  const canAppeal = (q, res) => !GB.isAuto(game) && game.phase === 'reveal' && res === 'out' && q.type !== 'number' && q.round !== 'revival';
+  const canAppeal = (q, res) => game.phase === 'reveal' && ['out', 'tosudden', 'failed'].includes(res) && q.type !== 'number' && q.round !== 'revival';
   function appealHtml(q, res) {
     if (myAppeal && myAppeal.status === 'pending') return apSending ? '<div class="appeal-state">⏳ 이의신청 보내는 중… (연결 확인 중)</div>' : '<div class="appeal-state">🙋 이의신청 접수됨 · 진행자가 확인하고 있어요</div>';
     if (myAppeal && myAppeal.status === 'rejected') return '<div class="appeal-state no">이의신청이 반려됐어요 · 관전으로 함께해요</div>';
@@ -362,8 +366,8 @@
     const mine = w.pid === pid;
     app.innerHTML = `
     <div class="p-screen center winner ${mine ? 'mine' : ''}">
-      <div class="bell-swing">🔔</div>
-      ${mine ? '<h1>골든벨!</h1><h2>우승을 축하해요!</h2>' : `<p>오늘의 골든벨</p><h1>${esc(w.name || '')}</h1>`}
+      <div class="bell-swing">${w.fail ? '🏅' : '🔔'}</div>
+      ${w.fail ? (mine ? '<h1>최후의 1인!</h1><h2>골든벨은 아쉽게 놓쳤어요</h2>' : `<p>오늘의 최후의 1인</p><h1>${esc(w.name || '')}</h1>`) : mine ? '<h1>골든벨!</h1><h2>우승을 축하해요!</h2>' : `<p>오늘의 골든벨</p><h1>${esc(w.name || '')}</h1>`}
       ${S.prizeText ? `<p class="prize">${esc(S.prizeText)}</p>` : ''}
       <p class="muted">함께해 주셔서 고마워요 🥃</p>
     </div>`;

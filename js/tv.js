@@ -50,7 +50,7 @@
 
   /* ---------- 화면 그리기 ---------- */
   function render() {
-    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '') + (game.phase === 'lobby' && GB.isAuto(game) ? ':auto' : '') + (game.phase === 'lobby' && game.strict ? ':strict' : '');
+    const key = game.phase + ':' + (game.seq || 0) + (game.phase === 'lobby' && game.showRules ? ':rules' : '') + (game.phase === 'lobby' && GB.isAuto(game) ? ':auto' : '') + (game.phase === 'lobby' && game.strict ? ':strict' : '') + (game.phase === 'lobby' && game.endAll ? ':endAll' : '');
     if (key === renderedKey) { live(); return; }
     renderedKey = key; lastSec = null; barsReady = false; aliveHold = null; clearTimers();
     // 마감 화면에서는 생존자 목록을 마감 순간 값으로 고정 (공개 전에 결과가 먼저 비치지 않게)
@@ -191,7 +191,7 @@
       <div class="result-panel">
         ${isNum ? '<div class="sd-result"></div>' : `
         <div class="dots"></div>
-        <div class="result-line"><span class="big-num">${r.before || 0}</span><span class="unit">명 생존</span></div>`}
+        <div class="result-line"><span class="big-num">${r.before || 0}</span><span class="unit">명 ${r.toSudden ? '서든데스' : '생존'}</span></div>`}
         <div class="result-msg"></div>
         <div class="chips names"></div>
       </div>
@@ -230,7 +230,9 @@
     } else if (!r.eligible) {
       text = '참가자가 없어요 · 폰으로 입장해 주세요'; cls = '';
     } else if (r.allWrong) {
-      text = r.eligible === 1 ? '🔔 마지막 생존자 · 골든벨!' : '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive');
+      if (r.toSudden) { text = '😢 전원 오답 · 아쉽게도 골든벨 실패! → 최후의 1인을 가리는 서든데스!!'; cls = 'bad'; GB.sound('wrong'); GB.restartAnim($('.tv-stage', app), 'shake'); }
+      else if (r.failed) { text = '💧 오답! 아쉽게 골든벨 도전 실패'; cls = 'bad'; GB.sound('wrong'); GB.restartAnim($('.tv-stage', app), 'shake'); }
+      else { text = r.eligible === 1 ? '🔔 마지막 생존자 · 골든벨!' : '😮 전원 오답! 모두 살려 드립니다'; cls = 'good'; GB.sound('revive'); }
     } else if (r.eliminated) {
       text = r.eligible === 1 ? '💧 오답 · 탈락' : `${r.eliminated}명 탈락`; cls = 'bad'; GB.sound('wrong');
       if (r.test) text += ' · 🧪 다음 문제에 다시 참여';
@@ -238,7 +240,7 @@
     } else {
       text = r.eligible === 1 ? '🎉 정답!' : '🎉 전원 정답!'; cls = 'good'; GB.sound('revive');
     }
-    if (r.after === 1 && r.eligible > 1 && !r.test) text += ' · 최후의 1인!';
+    if (r.after === 1 && r.eligible > 1 && !r.test) text += game.endAll ? ' · 최후의 1인! 남은 문제를 다 맞히면 골든벨' : ' · 최후의 1인!';
     if (r.test && r.after <= 1 && q.round !== 'sudden' && q.round !== 'revival' && !r.eliminated) text += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     msg.textContent = text; msg.className = 'result-msg show ' + cls;
     if (r.names && r.names.length) {
@@ -270,6 +272,16 @@
 
   function renderWinner() {
     const w = game.winner || {};
+    if (w.fail) {
+      app.innerHTML = `
+    <div class="tv-stage phase-winner">
+      <div class="gb-title">최후의 1인</div>
+      <div class="winner-name ${Array.from(w.name || '').length > 8 ? 'long' : ''}">${esc(w.name || '')}</div>
+      <div class="winner-sub">아쉽게 골든벨은 놓쳤지만 오늘 끝까지 살아남은 한 사람! 🥃</div>
+    </div>`;
+      GB.sound('fanfare'); later(300, () => GB.confetti(60));
+      return;
+    }
     app.innerHTML = `
     <div class="tv-stage phase-winner">
       <div class="rays"></div>
@@ -447,12 +459,15 @@
           <p class="st-help">${auto ? 'TV가 알아서 공개하고 다음 문제로 넘겨요. 이의신청은 받지 않아요.' : '진행폰(host.html)으로 시작·공개·다음 문제를 직접 눌러요. 이의신청을 받을 수 있어요.'}</p></section>
         <section><h3>테스트 모드</h3>${seg('test', [['1', '🧪 켜기'], ['0', '끄기']], game.testMode ? 1 : 0)}
           <p class="st-help">혼자서도 끝까지 진행돼요. 생존자가 1명이어도 우승으로 끝내지 않고, 탈락자는 다음 문제에 다시 참여해요.</p></section>
+        <section><h3>골든벨 조건</h3>${seg('endAll', [['0', '🏆 최후의 1인'], ['1', '🔔 모든 문제 맞히기']], game.endAll ? 1 : 0)}
+          <p class="st-help">${game.endAll ? '1명이 남아도 남은 문제를 계속 풀어요. 마지막 문제까지 다 맞혀야 골든벨! 틀리면 ‘최후의 1인’으로 끝나요.' : '생존자가 1명 남는 순간 그 사람이 골든벨! (남은 문제는 안 풀어요)'}</p></section>
         <section><h3>주관식 채점</h3>${seg('strict', [['0', '너그럽게'], ['1', '🎯 엄격 모드']], game.strict ? 1 : 0)}
           <p class="st-help">${game.strict ? '정답 목록에 있는 표기만 정답 (띄어쓰기·대소문자만 무시). 예: ‘돈 페리뇽’ ✗' : '정답 목록 + 핵심 단어가 들어간 답도 정답. 예: ‘돈 페리뇽’ ✓ (페리뇽 포함)'} 수동 진행이면 진행폰 체크로 최종 판정해요.</p></section>
         <section><h3>응원</h3>${(S.cheers || []).length ? `<p class="st-label">이모티콘</p>${seg('cheers', [['1', '🎉 켜기'], ['0', '끄기']], game.cheersOff ? 0 : 1)}` : ''}
           ${S.cheerText !== false ? `<p class="st-label">응원글 (이름 없이 · 문제 푸는 동안엔 안 보임)</p>${seg('msg', [['1', '💬 켜기'], ['0', '끄기']], game.msgOff ? 0 : 1)}${game.msgOff ? '' : seg('msgName', [['1', '🙋 이름 표시'], ['0', '익명']], game.msgAnon ? 0 : 1)}` : ''}</section>
         ${!idle ? '<section class="wide"><h3>문제 구성</h3><p class="st-help">게임 진행 중이에요. 문제 구성은 대기 화면에서 바꿀 수 있어요. 지금 게임을 멈추려면 아래 초기화를 누르세요.</p></section>' : ''}${!idle ? '' : `<section class="wide"><h3>문제 구성</h3>
           <div class="st-steps">${step('OX', 'ox', GB.bankOX.length)}${step('주관식', 'text', GB.bankText.length)}</div>
+          ${seg('cat', Object.entries(GB.CATS), st.cat || 'drink')}
           ${seg('difficulty', Object.entries(GB.DIFF), st.difficulty)}
           ${GB.finalQ ? seg('final', [['1', '마지막 문제 넣기'], ['0', '마지막 문제 빼기']], st.includeFinal ? 1 : 0) : ''}
           <p class="st-sum">총 <b>${ids.length}</b>문제 · 예상 약 ${GB.estimateMinutes(ids)}분 <button type="button" data-st="reroll">🔀 다시 뽑기</button></p></section>`}
@@ -464,7 +479,7 @@
   }
   const keepSetupTV = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
   };
   async function settingAct(k, v) {
     const idle = ['lobby', 'winner'].includes(game.phase || 'lobby');
@@ -478,12 +493,14 @@
         return GB.ref('game').update({ auto: v === '1', autoNextAt: null, autoPause: null });
       }
       if (k === 'test') return GB.ref('game/testMode').set(v === '1' ? true : null);
+      if (k === 'endAll') return GB.ref('game/endAll').set(v === '1' ? true : null);
       if (k === 'strict') return GB.ref('game/strict').set(v === '1' ? true : null);
       if (k === 'cheers') return GB.ref().update({ 'game/cheersOff': v === '1' ? null : true, cheers: null });
       if (k === 'msg') return GB.ref().update({ 'game/msgOff': v === '1' ? null : true, cheerMsgs: null });
       if (k === 'msgName') return GB.ref('game/msgAnon').set(v === '1' ? null : true);
       if (k === 'ox' || k === 'text') { const max = (k === 'ox' ? GB.bankOX : GB.bankText).length; st[k] = Math.max(0, Math.min(max, (Number(st[k]) || 0) + Number(v))); return saveSetup(); }
       if (k === 'difficulty') { st.difficulty = v; return saveSetup(); }
+      if (k === 'cat') { st.cat = v; return GB.ref('game').update({ setup: st, playlist: GB.buildPlaylist(st), extras: GB.pickExtras() }); }
       if (k === 'final') { st.includeFinal = v === '1'; return saveSetup(); }
       if (k === 'reroll') return saveSetup();
       if (k === 'resetKeep') {
@@ -501,6 +518,38 @@
   }
 
   /* ---------- 자동 진행: 숨은 진행 창 + TV 조작 (Enter·클릭·P·R) ---------- */
+  // 자동 진행(진행폰 없음)일 때 이의신청을 TV에서 처리 — 이름은 안 보이고 낸 답만
+  let tvApQ = null, tvApRef = null, tvAps = {};
+  function watchTvAppeals() {
+    const q = game.phase === 'reveal' && GB.isAuto(game) ? game.qid : null;
+    if (q !== tvApQ) {
+      if (tvApRef) tvApRef.off();
+      tvApQ = q; tvAps = {}; tvApRef = null;
+      if (q) { tvApRef = GB.ref('appeals/' + q); tvApRef.on('value', (s) => { tvAps = s.val() || {}; renderTvAppeals(); }); }
+    }
+    renderTvAppeals();
+  }
+  function renderTvAppeals() {
+    let box = document.getElementById('tv-appeals');
+    const pend = tvApQ ? Object.entries(tvAps).filter(([, a]) => a.status === 'pending') : [];
+    if (!pend.length) { if (box) box.remove(); return; }
+    if (!box) {
+      box = document.createElement('div'); box.id = 'tv-appeals'; document.body.appendChild(box);
+      box.addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-ap]'); if (!b) return;
+        b.disabled = true;
+        GB.ref('autoCmd').set({ c: b.dataset.ap, pid: b.dataset.pid, at: GB.now() }).catch(() => {});
+      });
+      GB.sound('appeal');
+    }
+    const q = GB.qById(tvApQ);
+    box.innerHTML = `<h3>🙋 이의신청 ${pend.length}건 <small>정답: ${esc(q ? GB.answerText(q) : '')}</small></h3>
+      ${pend.map(([k, a]) => `<div class="tap"><span>낸 답: <b>${esc(a.v || '(무응답)')}</b></span>
+        <button type="button" data-ap="apOk" data-pid="${esc(k)}">✅ 인정</button><button type="button" data-ap="apNo" data-pid="${esc(k)}">✖ 반려</button></div>`).join('')}
+      <p>마우스로 눌러 주세요 · 처리할 때까지 다음 문제로 안 넘어가요 (최대 1분)</p>`;
+  }
+
   function autoInit() {
     const f = document.createElement('iframe');
     f.src = 'host.html?pc=1&auto=1'; f.title = '자동 진행'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
@@ -592,7 +641,7 @@
   watchMsgs();
   autoInit();
   GB.ref('game').on('value', (s) => {
-    game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings();
+    game = s.val() || { phase: 'lobby' }; GB.applyPlaylist(game); watchAnswers(); render(); renderSettings(); watchTvAppeals();
     if ((game.phase === 'question' || game.phase === 'locked') && msgBox) msgBox.innerHTML = ''; // 문제가 시작되면 남은 응원글은 바로 지움
     if (game.phase === 'lobby' && game.emptyEnd && GB.now() - game.emptyEnd < 8000 && window.__tvNotice) window.__tvNotice('참여할 참가자가 없어 대기 화면으로 돌아왔어요 · 폰으로 입장해 주세요');
     // 이의신청 인정 알림 (이름 없이)
@@ -606,17 +655,19 @@
         const setBig = () => { const bn = $('.big-num', app); if (bn && note.after != null) bn.textContent = note.after; };
         setBig(); later(1700, setBig); // 숫자 굴리기 연출이 끝난 뒤에도 새 값 유지
         const rm = $('.result-msg', app), r2 = game.reveal || {};
-        if (rm && r2.eliminated != null && !r2.allWrong && r2.round !== 'revival') { rm.textContent = r2.eliminated ? `${r2.eliminated}명 탈락` : '🎉 전원 정답!'; rm.className = 'result-msg show ' + (r2.eliminated ? 'bad' : 'good'); }
-        else if (rm) rm.textContent = rm.textContent.replace(' · 최후의 1인!', '');
+        const un = $('.result-line .unit', app); if (un) un.textContent = '명 생존';
+        if (rm && r2.eliminated != null && !r2.allWrong && r2.round !== 'revival') { rm.textContent = r2.eliminated ? `${r2.eliminated}명 탈락` : (r2.eligible === 1 ? '🎉 정답!' : '🎉 전원 정답!'); rm.className = 'result-msg show ' + (r2.eliminated ? 'bad' : 'good'); }
+        else if (rm) rm.textContent = rm.textContent.replace(/ · 최후의 1인!.*$/, '');
         const nb = $('.names', app); if (nb) nb.innerHTML = ''; // 이름 칩은 지움 (누가 살아났는지 안 보이게)
         if (r2.round !== 'revival' && r2.eliminated != null) { // 탈락 점도 줄이기
           const outs = $$('.dots i.out', app), dotsN = $$('.dots i', app).length;
           const want = r2.eliminated ? Math.max(1, Math.round(r2.eliminated * dotsN / Math.max(r2.before || 1, 1))) : 0;
           outs.slice(0, Math.max(0, outs.length - want)).forEach((d) => { d.classList.remove('out'); d.classList.add('safe'); });
+          $$('.dots i.alive:not(.out)', app).slice(0, Math.max(0, want - outs.length)).forEach((d) => { d.classList.remove('safe'); d.classList.add('out'); });
         }
         $$('.tv-toast', app).forEach((e) => e.remove());
         const t = document.createElement('div');
-        t.className = 'tv-toast'; t.textContent = '🙋 이의신청 인정 · 1명 다시 생존';
+        t.className = 'tv-toast'; t.textContent = note.kind === 'fix' ? '🙋 이의신청 인정 · 정답자가 나와 골든벨 실패 취소!' : '🙋 이의신청 인정 · 1명 다시 생존';
         app.appendChild(t); setTimeout(() => t.remove(), 4200);
         GB.sound('revive');
       }

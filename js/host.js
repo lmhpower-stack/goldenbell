@@ -164,7 +164,7 @@
     return `<div class="card">${qHead(q, '마감됨')}
       <div class="hcounts">${GB.options(q).map((o) => `<div class="${o === q.answer ? 'ok' : ''}"><b>${esc(o)}</b> ${counts[o] || 0}명</div>`).join('')}
         <div>무응답 ${elig.length - answered}명</div></div>
-      <p class="muted">${q.round === 'revival' ? revMsg(correct) : correct === 0 ? '정답자가 없어 전원 생존 처리돼요' : `정답자 ${correct}명 생존 · ${willOut}명 탈락 예정`}</p>
+      <p class="muted">${q.round === 'revival' ? revMsg(correct) : correct === 0 ? (game.testMode ? '정답자 0명 · 테스트 모드라 모두 탈락 후 다음 문제에서 복귀' : aliveKeys().length > 1 && GB.suddenQ ? '정답자 0명 → 전원 탈락, 지금 생존자끼리 서든데스' : '정답자 0명 → 그대로 생존') : `정답자 ${correct}명 생존 · ${willOut}명 탈락 예정`}</p>
       <button class="btn btn-gold big" data-act="revealChoice">🔓 정답 공개</button></div>`;
   }
 
@@ -224,7 +224,7 @@
       <p class="muted">정답으로 인정할 답을 체크하세요. (미리 체크된 건 정답 후보)</p>
       <div class="clusters">${rows || '<p>응답이 없어요</p>'}</div>
       <div class="sumline">정답 <b>${correct}</b>명 · 오답 ${d.answered - correct}명 · 무응답 ${d.elig.length - d.answered}명</div>
-      <p class="muted">${q.round === 'revival' ? revMsg(correct) : correct === 0 ? '정답자 0명 → 전원 생존 처리' : `${willOut}명 탈락 예정`}</p>
+      <p class="muted">${q.round === 'revival' ? revMsg(correct) : correct === 0 ? (game.testMode ? '정답자 0명 · 테스트 모드라 모두 탈락 후 다음 문제에서 복귀' : aliveKeys().length > 1 && GB.suddenQ ? '정답자 0명 → 전원 탈락, 지금 생존자끼리 서든데스' : '정답자 0명 → 그대로 생존') : `${willOut}명 탈락 예정`}</p>
       <button class="btn btn-gold big" data-act="revealText">✅ 판정 확정 & 정답 공개</button></div>`;
   }
 
@@ -253,21 +253,27 @@
     const after = aliveKeys().length, dead = deadKeys().length;
     const n = nextMain();
     const btns = [];
-    if (q.round === 'sudden' && r.winnerPid) {
+    const allMode = !!game.endAll && !game.testMode; // 모든 문제를 맞혀야 골든벨
+    const solo = after === 1 && !game.testMode && (!allMode || !n); // 1명 남음 → 골든벨 (모든 문제 모드는 문제가 남으면 계속)
+    if (r.failed) {
+      btns.push(`<button class="btn btn-gold big" data-act="bellFail" data-pid="${esc(r.failed)}">🏁 결과 발표 — 최후의 1인 ${esc(nameOf(r.failed))} (골든벨 실패)</button>`);
+    } else if (q.round === 'sudden' && r.winnerPid && game.gbFail) {
+      btns.push(`<button class="btn btn-gold big" data-act="bellFail" data-pid="${esc(r.winnerPid)}">🏁 최후의 1인 발표 — ${esc(r.winnerName)} (골든벨 실패)</button>`);
+    } else if (q.round === 'sudden' && r.winnerPid) {
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(r.winnerPid)}">🔔 우승자 발표 — ${esc(r.winnerName)}</button>`);
-    } else if (after === 1 && !game.testMode) {
+    } else if (solo) {
       const k = aliveKeys()[0];
       btns.push(`<button class="btn btn-gold big" data-act="bell" data-pid="${esc(k)}">🔔 골든벨 울리기 — ${esc(nameOf(k))}</button>`);
     }
-    const ended = after === 1 && !game.testMode && q.round !== 'sudden'; // 생존자 1명 = 게임 끝 (골든벨만)
+    const ended = (solo && q.round !== 'sudden') || !!r.toSudden || !!r.failed; // 게임 끝 / 전원 오답 = 바로 서든데스 / 최후의 1인 실패
     const canRev = !ended && GB.revivalQ && !game.revivalUsed && dead > 0 && after <= S.revivalMaxAlive && q.round !== 'sudden';
     if (canRev) btns.push(`<button class="btn btn-revive big" data-act="open" data-q="${GB.revivalQ.id}">♻️ 패자부활전 실행 (탈락자 ${dead}명)</button>`);
-    if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ 다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
-    if (!n && (after > 1 || game.testMode) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
+    if (!ended && n && q.round !== 'sudden') btns.push(`<button class="btn ${after === 1 && !allMode ? 'btn-ghost' : 'btn-gold'} big" data-act="open" data-q="${n.id}">▶ ${after === 1 && allMode ? '최후의 1인 도전 · ' : ''}다음 문제 — ${esc(GB.qNumber(n))} ${n.round === 'final' ? '(마지막)' : ''}</button>`);
+    if ((r.toSudden || !n) && (after > 1 || game.testMode) && GB.suddenQ && q.round !== 'sudden') btns.push(`<button class="btn btn-gold big" data-act="open" data-q="${GB.suddenQ.id}">⚡ 서든데스 시작 (${after}명)</button>`);
     let sum = '';
     if (q.round === 'revival') sum = `부활 ${r.revived || 0}명` + (r.revCorrect > (r.revived || 0) ? ` (정답 ${r.revCorrect}명 중 빠른 순)` : '');
     else if (q.type === 'number') sum = r.winnerName ? `가장 가까운 사람: ${esc(r.winnerName)} (${esc(r.winnerAnswer)})` : '';
-    else sum = r.allWrong ? '전원 오답 → 모두 생존' : `탈락 ${r.eliminated || 0}명`;
+    else sum = r.failed ? '최후의 1인 오답 → 골든벨 실패' : r.toSudden ? `전원 오답 → 골든벨 실패! 직전 생존자 ${after}명이 최후의 1인 서든데스로` : r.allWrong ? '전원 오답 → 모두 생존' : `탈락 ${r.eliminated || 0}명`;
     if (game.testMode) sum += ' · 🧪 테스트 모드라서 끝까지 진행합니다';
     return `<div class="card">${qHead(q, '공개됨')}
       <p class="sumline">${sum} · 지금 생존 <b>${after}</b>명</p>
@@ -295,10 +301,24 @@
   async function appealOk(el) {
     const k = el.dataset.pid, a = appeals[k], q = curQ();
     if (!a || !q || !players[k]) return;
-    if (!confirm(`${a.name}님의 이의신청을 인정하고 부활시킬까요?\n낸 답: ${a.v || '(무응답)'}`)) return;
+    if (!confirm(`${a.name}님의 이의신청을 인정할까요? (답을 정답으로 처리)\n낸 답: ${a.v || '(무응답)'}`)) return;
     const upd = {};
     upd[`appeals/${q.id}/${k}/status`] = 'accepted';
-    const p = players[k];
+    const p = players[k], r0 = game.reveal || {};
+    if (p.alive && (r0.toSudden || r0.failed)) {
+      // 전원 오답(골든벨 실패)이었는데 이 사람 답이 맞다고 인정 → 나머지는 탈락, 골든벨 실패·서든데스 취소
+      const others = Object.keys(players).filter((x) => x !== k && players[x].alive && players[x].appealOk !== q.id);
+      others.forEach((x) => {
+        if (!(game.undo && game.undo.prev && game.undo.prev[x])) upd[`game/undo/prev/${x}`] = { alive: true, out: players[x].out || null, rev: players[x].rev || null };
+        upd[`players/${x}/alive`] = false; upd[`players/${x}/out`] = q.id;
+      });
+      upd[`players/${k}/appealOk`] = q.id;
+      const after = Object.values(players).filter((x) => x.alive).length - others.length;
+      Object.assign(upd, { 'game/reveal/toSudden': null, 'game/reveal/failed': null, 'game/reveal/allWrong': false, 'game/gbFail': null,
+        'game/reveal/eliminated': (r0.eliminated || 0) + others.length, 'game/reveal/after': after, 'game/reveal/names': null,
+        'game/appealNote': { id: GB.now(), qid: q.id, after, kind: 'fix' } });
+      await GB.ref().update(upd); return;
+    }
     if (p.alive) { await GB.ref().update(upd); return; } // 이미 살아 있으면 표시만
     // 판정 되돌리기 때 이 사람도 원래대로 돌아가도록 이전 상태 기록
     if (!(game.undo && game.undo.prev && game.undo.prev[k])) {
@@ -373,7 +393,7 @@
     }
     await GB.ref().update(clr);
     const start = GB.now() + (Number(S.readySeconds) || 0) * 1000;
-    const upd = { autoNote: null, phase: 'question', qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
+    const upd = { autoNote: null, phase: 'question', gbFail: q.round === 'sudden' ? (game.gbFail || null) : null, qid: q.id, seq: (game.seq || 0) + 1, startAt: start, deadline: start + dur * 1000, duration: dur, reveal: null, winner: null, undo: null, showRules: null, checks: null, showQR: null };
     delete checks[q.id];
     const mi = GB.mainList.indexOf(q);
     if (mi >= 0) upd.mainIdx = Math.max(game.mainIdx || 0, mi + 1);
@@ -399,12 +419,15 @@
   async function commit(q, ps, elig, correctKeys, extra) {
     const upd = {};
     const before = Object.values(ps).filter((p) => p.alive).length;
-    let eliminated = 0, revived = 0, allWrong = false;
+    let eliminated = 0, revived = 0, allWrong = false, toSudden = false, failed = null;
     const ok = new Set(correctKeys);
     if (q.round === 'revival') {
       ok.forEach((k) => { upd[`players/${k}/alive`] = true; upd[`players/${k}/rev`] = q.id; revived++; });
     } else if (ok.size === 0 && elig.length > 0 && !game.testMode) { // 테스트 모드는 틀리면 그대로 탈락 (다음 문제에서 되살아남)
       allWrong = true;
+      // 2명 이상이 전부 틀리면 전원 탈락 → 그 생존자들끼리 바로 서든데스 (서든데스 문제가 없으면 예전처럼 전원 생존)
+      toSudden = elig.length > 1 && q.round !== 'sudden' && !!GB.suddenQ;
+      if (elig.length === 1 && game.endAll && q.round !== 'sudden') failed = elig[0]; // 모든 문제 모드: 최후의 1인이 틀리면 도전 실패
     } else {
       elig.filter((k) => !ok.has(k)).forEach((k) => { upd[`players/${k}/alive`] = false; upd[`players/${k}/out`] = q.id; eliminated++; });
     }
@@ -416,11 +439,12 @@
       const k = path.split('/')[1];
       if (!prev[k]) prev[k] = { alive: !!ps[k].alive, out: ps[k].out || null, rev: ps[k].rev || null };
     });
+    if (toSudden) upd['game/gbFail'] = true; // 골든벨 실패 → 서든데스 우승자는 '최후의 1인'
     upd['game/undo'] = { qid: q.id, prev: Object.keys(prev).length ? prev : null };
     upd['game/phase'] = 'reveal';
     upd['game/reveal'] = Object.assign({
       qid: q.id, round: q.round, correct: GB.answerText(q), note: q.note || '',
-      eligible: elig.length, before, after, eliminated, revived, allWrong,
+      eligible: elig.length, before, after, eliminated, revived, allWrong, toSudden: toSudden || null, failed,
       names: after <= S.showNamesAtOrBelow ? aliveAfter.map((k) => ps[k].name) : null, test: game.testMode || null
     }, extra || {});
     await GB.ref().update(upd);
@@ -462,8 +486,9 @@
     });
   }
 
-  async function ringBell(pid) {
+  async function ringBell(pid, fail) {
     const p = players[pid]; if (!p) return;
+    if (fail) { if (!confirm(`${p.name}님을 최후의 1인(골든벨 실패)으로 발표할까요?`)) return; return GB.ref('game').update({ phase: 'winner', winner: { pid, name: p.name, fail: true }, seq: (game.seq || 0) + 1 }); }
     const pend = Object.values(appeals).filter((a) => a.status === 'pending').length;
     if (pend && !confirm(`아직 처리 안 한 이의신청이 ${pend}건 있어요. 그래도 우승자를 발표할까요?`)) return;
     const nAlive = aliveKeys().length;
@@ -501,6 +526,7 @@
     if (q && q.round === 'revival') upd['game/revivalUsed'] = true;
     // 이 문제에서 이의신청으로 부활한 사람은 판정을 다시 하므로 기록만 지움
     Object.entries(players).forEach(([k, p]) => { if (p.appealOk === game.qid) upd[`players/${k}/appealOk`] = null; });
+    if (!q || q.round !== 'sudden') upd['game/gbFail'] = null; // 전원 오답 판정을 되돌리면 골든벨 실패도 취소
     upd[`appeals/${game.qid}`] = null;
     upd['game/phase'] = 'locked'; upd['game/reveal'] = null; upd['game/undo'] = null;
     upd['game/seq'] = (game.seq || 0) + 1;
@@ -525,7 +551,7 @@
   // 초기화할 때 같은 조건으로 문제를 새로 뽑음 (리허설에서 본 문제가 본게임에 그대로 나오지 않게)
   const keepSetup = () => {
     const setup = Object.assign(GB.defaultSetup(), game.setup || {});
-    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null };
+    return { phase: 'lobby', seq: (game.seq || 0) + 1, setup, playlist: GB.buildPlaylist(setup), extras: GB.pickExtras(game.extras), cheersOff: game.cheersOff || null, msgOff: game.msgOff || null, msgAnon: game.msgAnon || null, auto: game.auto != null ? game.auto : null, testMode: game.testMode || null, strict: game.strict || null, endAll: game.endAll || null };
   };
 
   async function resetKeep() {
@@ -550,6 +576,7 @@
     revealChoice, revealText, revealNumber, setup: changeSetup, reroll, undo: undoReveal, apOk: appealOk, apNo: appealNo,
     rules: () => GB.ref('game/showRules').set(game.showRules ? null : true),
     bell: (el) => ringBell(el.dataset.pid),
+    bellFail: (el) => ringBell(el.dataset.pid, true),
     replay: () => GB.ref('game/seq').set((game.seq || 0) + 1),
     toggle: (el) => togglePlayer(el.dataset.pid),
     openPicked: () => { const id = $('#q-pick').value; if (id && confirm('이 문제를 지금 열까요?')) return openQ(id); },
@@ -651,8 +678,11 @@
     }
     if (ph === 'reveal') {
       const r = game.reveal || {}, alive = aliveKeys(), dead = deadKeys().length, n = nextMain();
-      if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid);
-      if (alive.length === 1 && !game.testMode) return ringBell(alive[0]);
+      const allMode = !!game.endAll && !game.testMode;
+      if (r.failed) return ringBell(r.failed, true);
+      if (q && q.round === 'sudden' && r.winnerPid) return ringBell(r.winnerPid, !!game.gbFail);
+      if (alive.length === 1 && !game.testMode && (!allMode || !n)) return ringBell(alive[0]);
+      if (r.toSudden && GB.suddenQ && alive.length > 1) return openQ(GB.suddenQ.id); // 전원 오답 → 바로 서든데스
       if (!Object.keys(players).length) return; // 참가자가 하나도 없으면 멈춤 (탈락만 있으면 테스트 모드가 되살림)
       if (!alive.length && !game.testMode) return;
       if (GB.revivalQ && !game.revivalUsed && dead > 0 && alive.length <= S.revivalMaxAlive && (!q || q.round !== 'sudden')) return openQ(GB.revivalQ.id);
@@ -689,6 +719,9 @@
       }
     }
     if (ph !== 'locked' && ph !== 'reveal') return;
+    // 처리 안 한 이의신청이 있으면 최대 60초까지 다음으로 안 넘어감 (TV에서 인정/반려)
+    if (ph === 'reveal' && Object.values(appeals).some((a) => a.status === 'pending') && now < waitUntil + 60000) { if (game.autoNote !== '🙋 이의신청 처리 대기 중') GB.ref('game/autoNote').set('🙋 이의신청 처리 대기 중').catch(() => {}); return; }
+    if (game.autoNote === '🙋 이의신청 처리 대기 중') GB.ref('game/autoNote').set(null).catch(() => {});
     if (now < waitUntil && !(skipReq && ph === 'reveal')) return;
     autoBusy = true;
     try { await autoStep(); } catch (e) { console.warn('[자동 진행]', e.message); waitUntil = GB.now() + 3000; } finally { autoBusy = false; }
@@ -701,6 +734,11 @@
       autoBusy = true; openQ(GB.mainList[0].id).catch((e) => console.warn(e)).finally(() => { autoBusy = false; });
     }
     if (c.c === 'skip' && game.phase === 'reveal') skipReq = true;
+    // TV에서 이의신청 처리 (자동 진행일 때)
+    if ((c.c === 'apOk' || c.c === 'apNo') && c.pid && game.phase === 'reveal' && appeals[c.pid] && appeals[c.pid].status === 'pending' && !autoBusy) {
+      autoBusy = true;
+      (c.c === 'apOk' ? appealOk : appealNo)({ dataset: { pid: c.pid } }).catch((e) => console.warn(e)).finally(() => { autoBusy = false; waitUntil = Math.max(waitUntil, GB.now() + 4000); });
+    }
   }
   if (AUTO) {
     renewLease(); setInterval(renewLease, 3000);
